@@ -38,7 +38,12 @@ def get_rifa_activa(force: bool = False) -> dict:
         with RIFA_LOCK:
             RIFA_CACHE["data"] = copy.deepcopy(rifa)
             RIFA_CACHE["loaded_at"] = time.monotonic()
-        migrar_boletas_existentes(rifa["_id"])
+        # El backfill no debe arrastrar la petición a defaults: la rifa ya
+        # está cacheada; si migrar falla, se reintenta en la próxima expiración.
+        try:
+            migrar_boletas_existentes(rifa["_id"])
+        except Exception as exc:
+            logging.getLogger(__name__).warning("migrar_boletas_existentes: %s: %s", type(exc).__name__, exc)
         return copy.deepcopy(rifa)
     except Exception as exc:
         logging.getLogger(__name__).error("get_rifa_activa: %s: %s", type(exc).__name__, exc)

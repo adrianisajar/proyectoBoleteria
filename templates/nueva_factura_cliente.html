@@ -176,7 +176,7 @@
     const VALOR_BOLETA = {{ valor_boleta | tojson }};
 
     const plantilla = abonosBody.querySelector(".fila-abono").cloneNode(true);
-    const esc = (s) => { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; };
+    const esc = (s) => { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML.replace(/"/g, "&quot;"); };
 
     const previewPlaceholder = document.getElementById("previewPlaceholder");
     const previewContent = document.getElementById("previewContent");

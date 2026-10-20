@@ -202,7 +202,7 @@
         vendedorSelect.value = {{ form_data.vendedor_id | tojson }};
         {% endif %}
 
-        const esc = (s) => { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; };
+        const esc = (s) => { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML.replace(/"/g, "&quot;"); };
         const mostrarSugerencias = (filtro) => {
             const q = filtro.toLowerCase();
             const opts = vendedores.filter(function(v) {
@@ -452,10 +452,9 @@
                 if (data.ok && data.resultados && data.resultados.length) {
                     hasErrors = true;
                     data.resultados.forEach(function(r) {
-                        var tRow = null;
-                        for (var i = 0; i < transferRows.length; i++) {
-                            if (transferRows[i].idx === r.index) { tRow = transferRows[i]; break; }
-                        }
+                        // r.index es la posición dentro del array enviado (solo
+                        // filas transferencia), no el índice de fila en la tabla.
+                        var tRow = transferRows[r.index] || null;
                         if (tRow) {
                             var el = tRow.element.querySelector(".ref-errors");
                             if (el) {

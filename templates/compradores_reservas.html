@@ -115,10 +115,10 @@ function rowHTML(idx) {
   const n = idx + 1;
   return `<tr>
     <td class="text-center text-muted small">${n}</td>
-    <td><input type="text" class="form-control form-control-sm boleta-input" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" data-validation="numbers"></td>
-    <td><input type="text" class="form-control form-control-sm nombre-input" autocomplete="off" data-validation="name"></td>
-    <td><input type="text" class="form-control form-control-sm direccion-input" autocomplete="off" data-validation="address"></td>
-    <td><input type="text" class="form-control form-control-sm telefono-input" inputmode="numeric" autocomplete="off" data-validation="numbers"></td>
+    <td><input type="text" name="reserva_boleta_${idx}" class="form-control form-control-sm boleta-input" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" data-form-type="other" data-validation="numbers"></td>
+    <td><input type="text" name="reserva_nombre_${idx}" class="form-control form-control-sm nombre-input" autocomplete="off" data-form-type="other" data-validation="name"></td>
+    <td><input type="text" name="reserva_direccion_${idx}" class="form-control form-control-sm direccion-input" autocomplete="off" data-form-type="other" data-validation="address"></td>
+    <td><input type="text" name="reserva_telefono_${idx}" class="form-control form-control-sm telefono-input" inputmode="numeric" autocomplete="off" data-form-type="other" data-validation="numbers"></td>
     <td class="text-center"><button type="button" class="btn btn-outline-danger btn-sm py-0 px-1 btn-eliminar-fila">&times;</button></td>
   </tr>`;
 }
@@ -296,12 +296,21 @@ document.addEventListener("paste", function(e) {
   const rawLines = text.split(/\r?\n/).filter(l => l.trim());
   if (rawLines.length < 1) return;
 
+  // Si es un solo valor sin separadores (pegar un teléfono/dirección en un campo),
+  // dejar que el navegador pegue normalmente en el campo activo.
+  if (rawLines.length === 1 && !hasTabs && !/\s{2,}/.test(rawLines[0])) {
+    return;
+  }
+
   e.preventDefault();
   const tr0 = target.closest("tr");
 
   // Función para procesar una línea de datos y asignar a campos
   const processLine = (line, row) => {
-    const cells = line.split(separator).map(c => c.trim()).filter(c => c.length > 0);
+    // Con tabs se conservan las celdas vacías (posiciones de Excel);
+    // con espacios múltiples se descartan para no desplazar columnas.
+    const rawCells = line.split(separator).map(c => c.trim());
+    const cells = hasTabs ? rawCells : rawCells.filter(c => c.length > 0);
     if (cells.length === 0) return;
     // Índices de inputs: 0=boleta, 1=nombre, 2=direccion, 3=telefono
     const dataFields = [0, 1, 2, 3];

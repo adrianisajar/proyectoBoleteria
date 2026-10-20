@@ -127,3 +127,21 @@ def test_consultas_paginacion_y_export_preservan_sort(client):
     html = resp.get_data(as_text=True)
     assert "sort_by=estado" in html
     assert "sort_dir=desc" in html
+
+
+def test_consultas_numero_parcial_incluye_sufijo(client):
+    resp = client.get("/consultas?numero=99")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert "#0099" in html  # termina en 99
+    assert "#0199" in html  # termina en 99
+    assert "#0098" not in html
+
+
+def test_consultas_limite_todo(client):
+    resp = client.get("/consultas?limite=0")
+    assert resp.status_code == 200
+    html = resp.get_data(as_text=True)
+    assert ">Todo</option>" in html
+    assert 'value="0" selected' in html
+    assert "#0499" in html  # sin tope: entran las 500 boletas sembradas

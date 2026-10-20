@@ -443,11 +443,13 @@ def register_routes(app: Flask) -> None:
         """Batch-validate ticket numbers: returns estado + vendedor for each."""
         try:
             data = request.get_json(force=True) or {}
-            nums = data.get("boletas", [])
         except BadRequest:
             return jsonify({"ok": False, "error": "JSON invalido."}), 400
+        nums = data.get("boletas") or []
+        if not isinstance(nums, list):
+            return jsonify({"ok": False, "error": "Parámetros inválidos."}), 400
 
-        nums = [int(n) for n in nums if isinstance(n, int) or (isinstance(n, str) and n.strip().isdigit())]
+        nums = [int(n) for n in nums if isinstance(n, int) or (isinstance(n, str) and n.strip().isdecimal())]
         nums = sorted({n for n in nums if BOLETA_MIN <= n <= BOLETA_MAX})
 
         if not nums:
@@ -493,10 +495,10 @@ def register_routes(app: Flask) -> None:
         """Pre-validate a list of tickets before a vendor payment (state/ownership)."""
         try:
             data = request.get_json(force=True) or {}
-            boletas_list = data.get("boletas", [])
-            vendedor_id = data.get("vendedor_id", "").strip()
         except BadRequest:
             return jsonify({"ok": False, "error": "JSON inv\u00e1lido."}), 400
+        boletas_list = data.get("boletas") or []
+        vendedor_id = (data.get("vendedor_id") or "").strip()
         if not boletas_list or not isinstance(boletas_list, list):
             return jsonify({"ok": False, "error": "Se requiere una lista de boletas."}), 400
         try:

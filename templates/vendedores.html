@@ -1035,7 +1035,7 @@
                 + '<td class="text-center text-muted small">' + n + '</td>'
                 + '<td><input type="text" class="form-control form-control-sm ar-boleta-input ticket-number" inputmode="numeric" maxlength="4" placeholder="Boleta" data-validation="numbers"></td>'
                 + '<td class="position-relative">'
-                +   '<input type="text" class="form-control form-control-sm ar-vendedor-input text-uppercase" placeholder="Nombre o ID" autocomplete="off" data-validation="name">'
+                +   '<input type="text" class="form-control form-control-sm ar-vendedor-input text-uppercase" placeholder="Nombre o ID" autocomplete="off" data-form-type="other">'
                 +   '<div class="list-group position-absolute w-100 shadow-sm rounded-2 ar-vendedor-sug" style="display:none; z-index:1050; max-height:180px; overflow-y:auto;"></div>'
                 +   '<input type="hidden" class="ar-vendedor-id">'
                 + '</td>'
@@ -1089,7 +1089,11 @@
                     headers: {"Content-Type": "application/json", "X-CSRF-Token": getCsrfToken()},
                     body: JSON.stringify({ boletas: newNums }),
                 }).then(r => r.json()).then(data => {
-                if (!data.ok) return;
+                if (!data.ok) {
+                    // No marcar como validadas si el servidor no procesó.
+                    newNums.forEach(n => arValidatedNums.delete(n));
+                    return;
+                }
                 inputs.forEach(inp => {
                     const key = inp.value.trim();
                     const tr = inp.closest("tr");
@@ -1102,7 +1106,10 @@
                     else if (r.vendedor_id && r.vendedor_id !== "" && r.vendedor_id !== "LOCAL") estadoCell.innerHTML = '<span class="badge text-bg-info">Reasigna</span>';
                     else estadoCell.innerHTML = '<span class="badge text-bg-primary">OK</span>';
                 });
-            }).catch(() => {});
+            }).catch(() => {
+                // Fallo de red: permitir reintento al volver a escribir.
+                newNums.forEach(n => arValidatedNums.delete(n));
+            });
             }, 400);
         }
 

@@ -562,11 +562,11 @@ def register_routes(app: Flask) -> None:
         """Pre-validate tickets for assign/remove operations (per-ticket result)."""
         try:
             data = request.get_json(force=True) or {}
-            boletas_list = data.get("boletas", [])
-            operacion = data.get("operacion", "").strip()
-            vendedor_id = data.get("vendedor_id", "").strip()
         except BadRequest:
             return jsonify({"ok": False, "error": "JSON inv\u00e1lido."}), 400
+        boletas_list = data.get("boletas") or []
+        operacion = (data.get("operacion") or "").strip()
+        vendedor_id = (data.get("vendedor_id") or "").strip()
         if not isinstance(boletas_list, list) or operacion not in ("asignar", "quitar"):
             return jsonify({"ok": False, "error": "Par\u00e1metros inv\u00e1lidos."}), 400
         try:

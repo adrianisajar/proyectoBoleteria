@@ -60,7 +60,13 @@ def test_ticket_number_query_partial():
     assert exact is False
     assert isinstance(query, dict)
     assert "$in" in query
-    assert 0 < len(query["$in"]) <= 200
+    matches = query["$in"]
+    assert 42 in matches  # 0042: termina en 42
+    assert 4200 in matches  # 4200: comienza en 42
+    assert 1425 in matches  # 1425: 42 en el medio
+    assert 9942 in matches  # 9942: termina en 42
+    assert 50 not in matches
+    assert 4300 not in matches
 
 
 def test_ticket_number_query_no_digits():

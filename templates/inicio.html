@@ -166,9 +166,10 @@
         <div class="col-sm-6 col-lg-2">
             <label for="limite" class="form-label fw-semibold">Límite</label>
             <select class="form-select" id="limite" name="limite">
+                <option value="0" {% if filters.limite in ("0", "todo") %}selected{% endif %}>Todo</option>
                 <option value="50" {% if limite == 50 %}selected{% endif %}>50</option>
                 <option value="100" {% if limite == 100 %}selected{% endif %}>100</option>
-                <option value="200" {% if limite == 200 %}selected{% endif %}>200</option>
+                <option value="200" {% if limite == 200 and filters.limite not in ("0", "todo") %}selected{% endif %}>200</option>
             </select>
         </div>
         <div class="col-sm-6 col-lg-4 d-flex gap-2">
@@ -542,7 +543,7 @@
                     try {
                         const response = await fetch(`/api/clientes?q=${encodeURIComponent(query)}`);
                         const items = await response.json();
-                        const esc = (s) => { const d = document.createElement("div"); d.textContent = s; return d.innerHTML; };
+                        const esc = (s) => { const d = document.createElement("div"); d.textContent = s == null ? "" : String(s); return d.innerHTML.replace(/"/g, "&quot;"); };
                         clienteList.innerHTML = items.map((item) =>
                             `<option value="${esc(item.nombre)}" data-telefono="${esc(item.telefono)}">${esc(item.label)}</option>`
                         ).join("");

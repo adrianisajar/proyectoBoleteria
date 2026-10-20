@@ -100,13 +100,13 @@ function rowHTML(idx) {
   const n = idx + 1;
   return `<tr>
     <td class="text-center text-muted small">${n}</td>
-    <td><input type="text" class="form-control form-control-sm boleta-input" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" data-validation="numbers"></td>
-    <td><input type="date" class="form-control form-control-sm fecha-input"></td>
-    <td><input type="text" class="form-control form-control-sm nombre-input" autocomplete="off" data-validation="name"></td>
-    <td><input type="text" class="form-control form-control-sm direccion-input" autocomplete="off" data-validation="address"></td>
-    <td><input type="text" class="form-control form-control-sm telefono-input" inputmode="numeric" autocomplete="off" data-validation="numbers"></td>
+    <td><input type="text" name="comprador_boleta_${idx}" class="form-control form-control-sm boleta-input" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" data-form-type="other" data-validation="numbers"></td>
+    <td><input type="date" name="comprador_fecha_${idx}" class="form-control form-control-sm fecha-input"></td>
+    <td><input type="text" name="comprador_nombre_${idx}" class="form-control form-control-sm nombre-input" autocomplete="off" data-form-type="other" data-validation="name"></td>
+    <td><input type="text" name="comprador_direccion_${idx}" class="form-control form-control-sm direccion-input" autocomplete="off" data-form-type="other" data-validation="address"></td>
+    <td><input type="text" name="comprador_telefono_${idx}" class="form-control form-control-sm telefono-input" inputmode="numeric" autocomplete="off" data-form-type="other" data-validation="numbers"></td>
     <td><div class="d-flex gap-1">
-      <input type="text" class="form-control form-control-sm pago-input" inputmode="numeric" placeholder="0" autocomplete="off" data-money-input>
+      <input type="text" name="comprador_pago_${idx}" class="form-control form-control-sm pago-input" inputmode="numeric" placeholder="0" autocomplete="off" data-form-type="other" data-money-input>
       <select class="form-select form-select-sm metodo-select" style="max-width:112px">
         <option value="efectivo">Efectivo</option>
         <option value="transferencia">Transf.</option>
@@ -190,7 +190,10 @@ function onBoletaInput(tr, immediate) {
   }
 
   const delay = immediate ? 0 : 300;
-  const key = "b_" + num;
+  // Clave por fila (no solo por número): dos filas con el mismo número no
+  // deben cancelarse el timer la una a la otra.
+  const rowIdx = Array.from(document.getElementById("tbodyCompradores").children).indexOf(tr);
+  const key = "b_" + rowIdx;
   clearTimeout(debounceTimers[key]);
   debounceTimers[key] = setTimeout(() => {
     fetch(apiBoleta + num)
@@ -225,7 +228,9 @@ function onTelefonoInput(tr, immediate) {
   if (raw.length < 3) return;
 
   const delay = immediate ? 0 : 300;
-  const key = "t_" + raw + "_" + Math.random();
+  // Clave por fila (no por valor+random): clearTimeout cancela el timer
+  // anterior de ESTA fila y las respuestas viejas no pisan datos nuevos.
+  const key = "t_" + Array.from(document.getElementById("tbodyCompradores").children).indexOf(tr);
   clearTimeout(debounceTimers[key]);
   debounceTimers[key] = setTimeout(() => {
     fetch(apiClientes + "?q=" + encodeURIComponent(raw))
@@ -417,7 +422,7 @@ function resumenPagos(filas) {
   return {n, total};
 }
 
-function mostrarResumen(filas, resultados) {
+function mostrarResumen(filas, resultados, fromValidar) {
   let validas = 0, conCliente = 0, inexistentes = 0, sinDatos = 0;
   const detInex = [], detCliente = [];
   const rp = resumenPagos(filas);
@@ -446,7 +451,14 @@ function mostrarResumen(filas, resultados) {
 
   const html = parts.length ? parts.join("") : '<p class="text-danger">No hay boletas v&aacute;lidas para guardar.</p>';
   document.getElementById("modalResumenBody").innerHTML = html;
-  document.getElementById("btnConfirmarGuardar").style.display = (validas || conCliente) ? "" : "none";
+  const btnConfirmar = document.getElementById("btnConfirmarGuardar");
+  btnConfirmar.style.display = (validas || conCliente) ? "" : "none";
+  // Desde "Validar todo" el botón debe releer la tabla actual, no usar un
+  // closure obsoleto de un guardado previo; se re-vincula siempre.
+  btnConfirmar.onclick = () => {
+    btnConfirmar.disabled = true;
+    guardarCambios();
+  };
   const modal = new bootstrap.Modal(document.getElementById("modalResumen"));
   modal.show();
 }
@@ -547,23 +559,35 @@ function ejecutarGuardado(filas, btn, confirmarPagadas) {
       if (!confirmarPagadas && data.requiere_confirmacion_pagadas && data.requiere_confirmacion_pagadas.length) {
         const lista = data.requiere_confirmacion_pagadas.join(", ");
         if (confirm("Las boletas " + lista + " ya están pagadas (seguirán mostrando estado pagada). ¿Registrar los pagos como excedente?")) {
+          // Reintento con confirmar_pagadas=true; NO tocar el botón aquí:
+          // el finally de esta llamada lo reactivaría mientras el fetch
+          // interno sigue en vuelo (doble envío de los mismos pagos).
           ejecutarGuardado(filas, btn, true);
           return;
         }
+        // Rechazó confirmar: los clientes ya se guardaron pero los pagos de
+        // esas boletas NO se registraron. Avisar y conservar la tabla.
+        const omitidos = data.requiere_confirmacion_pagadas.join(", ");
+        data.pagos_rechazados = (data.pagos_rechazados || []).concat(
+          data.requiere_confirmacion_pagadas.map(b => "#" + b + ": pago omitido (boleta pagada, no se confirmó excedente)")
+        );
+        delete data.requiere_confirmacion_pagadas;
+        mostrarResultadoGuardado(data, {limpiarTabla: false});
+        alert("Pagos no registrados para las boletas " + omitidos + ". Los datos del comprador sí se guardaron; verifique la tabla antes de reintentar.");
+        return;
       }
       mostrarResultadoGuardado(data);
     })
     .catch((err) => {
       alert(err.message || "Error al guardar.");
       guardando = false;
-    })
-    .finally(() => {
       confirmBtn.innerHTML = "Guardar de todas formas";
       confirmBtn.disabled = false;
     });
 }
 
-function mostrarResultadoGuardado(data) {
+function mostrarResultadoGuardado(data, opts) {
+      const limpiar = !opts || opts.limpiarTabla !== false;
       let html = `<p class="text-success mb-1"><i class="bi bi-check-circle me-1"></i>${escHtml(String(data.updated))} boleta(s) actualizada(s)</p>`;
       if (data.pagos_registrados) {
         html += `<p class="text-success mb-1"><i class="bi bi-cash-coin me-1"></i>${escHtml(String(data.pagos_registrados))} pago(s) por $${Number(data.pagos_total || 0).toLocaleString("es-CO")}</p>`;
@@ -588,9 +612,14 @@ function mostrarResultadoGuardado(data) {
       if (rm) rm.hide();
       new bootstrap.Modal(document.getElementById("modalResultado")).show();
 
-      document.getElementById("tbodyCompradores").innerHTML = "";
-      agregarFilas(5);
+      if (limpiar) {
+        document.getElementById("tbodyCompradores").innerHTML = "";
+        agregarFilas(5);
+      }
       guardando = false;
+      const confirmBtn = document.getElementById("btnConfirmarGuardar");
+      confirmBtn.innerHTML = "Guardar de todas formas";
+      confirmBtn.disabled = false;
 }
 
 /* ── pegado ───────────────────────────────────────────── */
@@ -609,12 +638,21 @@ document.addEventListener("paste", function(e) {
   const rawLines = text.split(/\r?\n/).filter(l => l.trim());
   if (rawLines.length < 1) return;
 
+  // Si es un solo valor sin separadores (pegar un teléfono/dirección en un campo),
+  // dejar que el navegador pegue normalmente en el campo activo.
+  if (rawLines.length === 1 && !hasTabs && !/\s{2,}/.test(rawLines[0])) {
+    return;
+  }
+
   e.preventDefault();
   const tr0 = target.closest("tr");
 
   // Función para procesar una línea de datos y asignar a campos
   const processLine = (line, row) => {
-    const cells = line.split(separator).map(c => c.trim()).filter(c => c.length > 0);
+    // Con tabs se conservan las celdas vacías (posiciones de Excel);
+    // con espacios múltiples se descartan para no desplazar columnas.
+    const rawCells = line.split(separator).map(c => c.trim());
+    const cells = hasTabs ? rawCells : rawCells.filter(c => c.length > 0);
     if (cells.length === 0) return;
     // Índices de inputs: 0=boleta, 1=nombre, 2=fecha, 3=comprador, 4=dirección, 5=teléfono, 6=pago
     const dataFields = [0, 1, 2, 3, 4, 5];

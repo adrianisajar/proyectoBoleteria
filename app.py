@@ -48,6 +48,9 @@ if app.debug:
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = os.getenv("SESSION_COOKIE_SAMESITE") or "Lax"
 app.config["SESSION_COOKIE_SECURE"] = os.getenv("SESSION_COOKIE_SECURE") == "1"
+# Cookies no distinguen puerto: dos instancias en localhost comparten la cookie.
+# SESSION_COOKIE_NAME distinto por instancia evita que se pisen las sesiones.
+app.config["SESSION_COOKIE_NAME"] = os.getenv("SESSION_COOKIE_NAME") or "session"
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=int(os.getenv("SESSION_COOKIE_DAYS") or "7"))
 app.config["MAX_CONTENT_LENGTH"] = int(os.getenv("MAX_CONTENT_LENGTH_MB") or "16") * 1024 * 1024
 

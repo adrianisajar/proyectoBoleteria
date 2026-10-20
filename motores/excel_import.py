@@ -32,7 +32,7 @@ def parse_excel_boleta(value: Any) -> int | None:
         if number != int(number):
             return None
         number = int(number)
-    except ValueError:
+    except (ValueError, OverflowError):
         digits = re.sub(r"\D", "", text)
         number = int(digits) if digits else None
     if number is None or number < BOLETA_MIN or number > BOLETA_MAX:

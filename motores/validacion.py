@@ -24,13 +24,13 @@ def sanitizar_texto(value: str | None, modo: str = "numbers", max_len: int | Non
 
 def es_boleta_completa(token: str) -> bool:
     """True if token is a complete boleta number (exactly 4 digits within 0000-9999)."""
-    return len(token) == 4 and token.isdigit() and BOLETA_MIN <= int(token) <= BOLETA_MAX
+    return len(token) == 4 and token.isdecimal() and BOLETA_MIN <= int(token) <= BOLETA_MAX
 
 
 def boletas_incompletas(raw_numbers: str) -> list[str]:
     """Return digit tokens shorter than 4 chars (incomplete boleta numbers)."""
     parts = [part for part in re.split(r"[\s,;]+", (raw_numbers or "").strip()) if part]
-    return [part for part in parts if part.isdigit() and len(part) < 4]
+    return [part for part in parts if part.isdecimal() and len(part) < 4]
 
 
 def parse_int_filter(value: str, field_name: str, errors: list, min_value: int | None = None, max_value: int | None = None) -> int | None:
@@ -38,7 +38,7 @@ def parse_int_filter(value: str, field_name: str, errors: list, min_value: int |
     if value == "":
         return None
 
-    if not value.isdigit():
+    if not value.isdecimal():
         errors.append(f"{field_name} debe ser num\u00e9rico.")
         return None
 
@@ -51,12 +51,16 @@ def parse_int_filter(value: str, field_name: str, errors: list, min_value: int |
 
 
 def ticket_number_query(value: str, errors: list) -> tuple[int | dict, bool]:
-    """Build a ticket query from a 1-4 digit input: exact id or $in prefix matches."""
+    """Build a ticket query from a 1-4 digit input: exact id, or $in of any position.
+
+    Partial input (1-3 digits) matches the digits anywhere in the zero-padded
+    4-digit number (starts, middle or ends): "42" → 0042, 0420, 1425, 4200, 9942...
+    """
     raw_value = (value or "").strip()
     if raw_value == "":
         return None, False
 
-    if not raw_value.isdigit():
+    if not raw_value.isdecimal():
         errors.append("El n\u00famero de boleta debe contener solo d\u00edgitos.")
         return None, False
 
@@ -71,10 +75,7 @@ def ticket_number_query(value: str, errors: list) -> tuple[int | dict, bool]:
             return None, False
         return number, True
 
-    pad = 4 - len(raw_value)
-    lo = int(raw_value) * (10**pad)
-    hi = lo + (10**pad) - 1
-    matches = list(range(lo, hi + 1))
+    matches = [number for number in range(BOLETA_MIN, BOLETA_MAX + 1) if raw_value in f"{number:04d}"]
     if not matches:
         errors.append("No hay boletas que contengan esos d\u00edgitos.")
         return None, False
@@ -83,24 +84,33 @@ def ticket_number_query(value: str, errors: list) -> tuple[int | dict, bool]:
 
 
 def parse_money(value: str | int | None) -> int:
-    """Extract integer amount from text, ignoring currency symbols and separators."""
+    """Extract integer amount from text, ignoring currency symbols and separators.
+
+    Preserves the sign so negative input arrives as a negative number (callers
+    reject ``<= 0``); previously "-5000" parsed as 5000 and was accepted.
+    """
     if isinstance(value, int):
         return value
     if value is None:
         return 0
-    cleaned = re.sub(r"[^\d]", "", str(value))
-    return int(cleaned) if cleaned else 0
+    text = str(value).strip()
+    negative = text.startswith(("-", "\u2212"))
+    cleaned = re.sub(r"[^\d]", "", text)
+    if not cleaned:
+        return 0
+    amount = int(cleaned)
+    return -amount if negative else amount
 
 
 def parse_boletas_detailed(raw_numbers: str) -> tuple[list[int], list[str], list[str], list[int]]:
     """Parse a raw ticket list into (unique_ids, invalid, out_of_range, duplicates)."""
     parts = [part for part in re.split(r"[\s,;]+", (raw_numbers or "").strip()) if part]
-    invalid = [part for part in parts if not part.isdigit()]
+    invalid = [part for part in parts if not part.isdecimal()]
     numbers = []
     out_of_range = []
 
     for part in parts:
-        if not part.isdigit():
+        if not part.isdecimal():
             continue
         number = int(part)
         if number < BOLETA_MIN or number > BOLETA_MAX:

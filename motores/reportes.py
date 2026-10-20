@@ -323,6 +323,7 @@ def register_routes(app: Flask) -> None:
         sort_direction = 1 if sort_dir == "asc" else -1
 
         results = {"facturas": [], "vendedores": []}
+        _facturas_ids: set[int] = set()
 
         regex = re.escape(q)
         try:
@@ -330,6 +331,7 @@ def register_routes(app: Flask) -> None:
             factura = facturas.find_one({"_id": num})
             if factura:
                 results["facturas"].append(factura)
+                _facturas_ids.add(num)
         except ValueError:
             pass
         cursor = (
@@ -345,6 +347,8 @@ def register_routes(app: Flask) -> None:
             .limit(20)
         )
         for f in cursor:
+            if f.get("_id") in _facturas_ids:
+                continue
             results["facturas"].append(f)
         cursor = vendedores.find(
             {
