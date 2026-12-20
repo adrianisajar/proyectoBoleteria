@@ -5,15 +5,14 @@
 - **Database**: MongoDB via PyMongo (Atlas URI in `.env`)
 - **Python**: 3.14 (from `.venv`)
 - **Tests**: pytest (200+ functional tests, real MongoDB, DB de test única por proceso `boleteria_test_<pid>_<ts>`).
-- **Lint/format**: Ruff (`pyproject.toml`). No typechecker.
-- **CI**: GitHub Actions (`.github/workflows/test.yml`) — lint + pytest on push/PR. Requires secrets `MONGO_URI` y `SECRET_KEY` en el repo.
+- **Lint/format**: Ruff (`pyproject.toml`). **Typechecker**: mypy gradual — estricto solo en módulos nuevos (`auditoria`, `corte`, `db_tx`); el resto tiene `ignore_errors` y se limpia incrementalmente.
+- **CI**: GitHub Actions (`.github/workflows/test.yml`) — Ruff + mypy + pytest on push/PR. Los tests corren contra un **servicio MongoDB local** (`mongo:7` en el workflow): no se requieren secrets de Atlas (solo `SECRET_KEY` es un valor fijo de CI).
 - **Servidor**: waitress (WSGI de producción) vía `run_server.py`; opcional reverse proxy HTTPS con nginx/Caddy (ver "Despliegue").
 
 ## Project structure
 ```
 app.py              ~40 lines — Flask app factory, delegate to motores/ (requires SECRET_KEY)
 database.py          MongoDB connection & collection globals
-init_db.py           Creates DB: 10k tickets, config, indexes, factura counter
 optimizar_db.py      Validates required indexes (creates missing ones) + config upsert
 run_server.py        Entrypoint: waitress server (browser abierto salvo OPEN_BROWSER=0)
 templates/           23 Jinja2 templates (dashboard, vendedores, facturas, error, etc.)
@@ -23,7 +22,7 @@ docker-compose.yml   App + nginx como reverse proxy con TLS
 .env.example         Plantilla de variables de entorno para producción
 deploy/              nginx.conf + Caddyfile (reverse proxy HTTPS)
 scripts/
-  backup.py          Respaldo automático ZIP de todas las colecciones (+ rotación)
+  backup.py          Respaldo automático ZIP de todas las colecciones (+ rotación); verifica cada ZIP creado (CRC + conteos por colección, exit 2 si falla) y acepta `--verify ZIP`
   integridad.py      Verifica/repara el ledger (total_abonado == neto, estados, referencias)
 
 motores/
@@ -35,16 +34,13 @@ motores/
   config_service.py 103 — get_config, require_collections
   payment_service.py 285 — payment validation, invoice detail, abono ops, rollback
   fechas.py           6 — now_local (timezone)
-  constants.py      138 — enums, defaults, XLSX namespaces
+  constants.py      138 — enums, defaults
   validacion.py      90 — parsers (int, money, boleta, ticket_number_query)
   validacion_factura.py 206 — factura form validation helpers
   modelos.py         14 — crear_boleta_base
-  excel_export.py    86 — XLSX generation helpers
-  excel_import.py    30 — XLSX parsing helpers
   flask_integration.py 64 — template filters, before_request, context processor
   vendor_service.py 197 — vendor CRUD, snapshot, commission calc, next_vendedor_id
   dashboard_service.py 237 — dashboard stats & cache
-  excel_service.py  241 — XLSX import/export (modelo_rifa, vendor assignments)
   rifa_lifecycle.py  75 — crear_nueva_rifa, crear_indices_boletas
   consulta_service.py 186 — build_consulta_context, build_page_url
   facturacion_common.py 40 — shared validation helpers (transfer, dedup, existence)
@@ -54,6 +50,8 @@ motores/
   traslados.py      176 — traslado routes (cambio de número, admin + caja)
   health.py          51 — /health endpoint (colecciones, factura_counter, índices requeridos)
   errores.py         52 — custom 404/500 handlers: HTML pages + JSON for /api/* (error.html)
+  auditoria.py      ~230 — audit log: `registrar()` fail-silent + `/auditoria` (solo admin)
+  corte.py          ~250 — daily cash close: `/corte-caja` (admin + cajero) ingresos/egresos/traslados + comisiones
   boletas.py        519 — ticket routes (consultas, guardar/limpiar cliente, APIs)
   pagos.py          426 — vendor panel routes
   rifas.py          192 — config & rifa lifecycle routes
@@ -64,7 +62,7 @@ motores/
   compradores.py    152 — buyer quick-entry routes
   usuarios.py       209 — user CRUD, authenticate, ensure_initial_admin
 tests/                pytest suite (conftest seeds/resets test DB per test)
-.github/workflows/    CI: Ruff lint/format + pytest (secrets MONGO_URI, SECRET_KEY)
+.github/workflows/    CI: Ruff + mypy + pytest con servicio MongoDB local (sin secrets de Atlas)
 .agents/             Benchmark & debug scripts
 ```
 
@@ -73,15 +71,16 @@ tests/                pytest suite (conftest seeds/resets test DB per test)
 |---|---|
 | Install deps | `pip install -r requirements.txt` |
 | Install dev deps (incl. pytest) | `pip install -r requirements-dev.txt` |
-| Lint (Ruff) | `python -m ruff check motores tests *.py` |
-| Format check (Ruff) | `python -m ruff format --check motores tests *.py` |
+| Lint (Ruff) | `python -m ruff check motores tests scripts *.py` |
+| Format check (Ruff) | `python -m ruff format --check motores tests scripts *.py` |
+| Typecheck (mypy, gradual: estricto en módulos nuevos) | `python -m mypy motores app.py database.py optimizar_db.py run_server.py scripts` |
+| Tests + cobertura | `pytest --cov=motores --cov-report=term-missing` |
 | Run tests (uses DB única por proceso `boleteria_test_<pid>_<ts>`) | `pytest` |
 | Run single test file | `pytest tests/test_vendedores.py` |
-| Initialize DB (destroys existing data) | `python init_db.py` |
 | Validate/create indexes & config | `python optimizar_db.py` |
 | Run dev server | `python run_server.py` |
 | Custom port | `PORT=8080 python run_server.py` |
-| Respaldo automático (ZIP + rotación) | `python scripts/backup.py [--dest DIR] [--keep N]` |
+| Respaldo automático (ZIP + rotación + verificación) | `python scripts/backup.py [--dest DIR] [--keep N] [--verify ZIP]` |
 | Verificar integridad ledger | `python scripts/integridad.py` |
 | Reparar movimientos pago faltantes | `python scripts/integridad.py reparar` |
 
@@ -90,7 +89,7 @@ tests/                pytest suite (conftest seeds/resets test DB per test)
 - `conftest.py` sets `MONGO_DB` to esa DB única **before** importing `app` (env var wins over `load_dotenv`), seeds 500 tickets + config + active rifa once per session, and resets collections before each test.
 - `_warm_up()` (con retry ×3) ejecuta un count/find sobre cada colección tras la siembra para mitigar la primera petición fría contra Atlas.
 - Never point tests at the production DB; the suite drops/resets everything in `MONGO_DB`.
-- Coverage: validation parsers, ticket state machine, commission tiers, vendor CRUD + assign/remove/delete rules, customer invoices (full/partial/multiple/rejected cases), vendor invoices (incl. rollback on overpayment), invoice annulment, payment dedup, egreso invoices, traslados de saldo, health/API endpoints, HTML/JSON 404 errors.
+- Coverage: validation parsers, ticket state machine, commission tiers, vendor CRUD + assign/remove/delete rules, customer invoices (full/partial/multiple/rejected cases), vendor invoices (incl. rollback on overpayment), invoice annulment, payment dedup, egreso invoices, traslados de saldo, health/API endpoints, HTML/JSON 404 errors, cash close (`tests/test_corte.py`) and backup-script verification (`tests/test_backup_script.py`).
 
 ## .env (required)
 ```
@@ -125,7 +124,7 @@ Optional: `MONGO_DB`, `MONGO_TIMEOUT_MS`, `SERVER_SELECTION_TIMEOUT_MS` (alias),
 - Usuarios y contaseñas: la app genera un admin inicial automáticamente si no existen usuarios (`ensure_initial_admin`).
 
 ## Ejecutables para la PC servidor (PyInstaller)
-- **PyInstaller spec**: `boleteria.spec` genera en `dist/` el ejecutable `boleteria.exe` desde `.venv`. **Embebe** `templates/` y `static/`. Build: `python -m PyInstaller --noconfirm --clean boleteria.spec`. Los exes de backup/integridad (`BoleteriaBackup.exe`, `BoleteriaIntegridad.exe`) se construyen con specs separados si existen.
+- **PyInstaller spec**: `boleteria.spec` genera en `dist/` **los 3 ejecutables** desde `.venv`: `BoleteriaServidor.exe` (desde `run_server.py`), `BoleteriaBackup.exe` (`scripts/backup.py`) y `BoleteriaIntegridad.exe` (`scripts/integridad.py`). **Embebe** `templates/` y `static/`. Build: `python -m PyInstaller --noconfirm --clean boleteria.spec`.
 - **El `.env` NO se empaqueta**: en modo frozen (`sys.frozen`) `app.py`/`database.py` lo leen desde el directorio del `.exe`. Las credenciales quedan fuera del binario y se cambian sin recompilar.
 - `dist/`, `build/`, `*.exe` están en `.gitignore`; `boleteria.spec` está versionado (`!boleteria.spec`).
 - Kit de despliegue (copia a la PC servidor, misma carpeta): el exe + un `.env` con `MONGO_URI`, `SECRET_KEY`, `FLASK_HOST=0.0.0.0`, `PORT`, `ADMIN_INICIAL_PASSWORD`, `SESSION_COOKIE_SECURE`, `TRUST_PROXY_HEADERS`, `BACKUP_DIR`/`BACKUP_KEEP`.
@@ -137,7 +136,7 @@ Optional: `MONGO_DB`, `MONGO_TIMEOUT_MS`, `SERVER_SELECTION_TIMEOUT_MS` (alias),
 - **Payment cap rule**: No individual payment may exceed the ticket's `valor_boleta`. The accumulated `total_abonado` CAN exceed the ticket value without restriction.
 - **Pagada terminal state with excedente**: A `pagada` ticket accepts additional payments via `confirmar_pagadas` flag (set on form + backend). When `confirmar_pagadas=1`, payments register as excedente without changing `estado` (stays `pagada`). Frontend warns and requires explicit confirmation before submitting; backend returns `requiere_confirmacion_pagadas` to prompt the UI confirmation dialog if flag is missing.
 - **`confirmar_pagadas` flow**: Applied across `facturacion_cliente.py`, `facturacion_vendedor.py`, `compradores.py` (`_procesar_rows_rapido`), `payment_service.py` (`build_abono_preview`, `registrar_abono_lote`), `validacion_factura.py` (`_validar_boletas_en_db`). Frontend shows warning modal and badge in preview when pagada tickets detected.
-- **Vendedor ID**: 100% interno y auto-asignado por el sistema (`VEND_0001`, `VEND_0002`, ...) vía `configuracion.vendedor_counter` (`next_vendedor_id`). Es persistente entre rifas y se asigna tanto en la creación manual (campo id vacío) como en la importación Excel para vendedores nuevos; el campo id no es editable por el usuario.
+- **Vendedor ID**: 100% interno y auto-asignado por el sistema (`VEND_0001`, `VEND_0002`, ...) vía `configuracion.vendedor_counter` (`next_vendedor_id`). Es persistente entre rifas y se asigna en la creación manual (campo id vacío); el campo id no es editable por el usuario.
 - **Unified ledger**: each ticket stores `historial_movimientos` with typed entries (`pago`, `egreso`, `traslado_entrada`, `traslado_salida`). Legacy entries without `tipo` count as `pago`.
 - **Invoice detail**: built from `historial_movimientos` of the selected tickets (pago movements only).
 - **Ticket numbers** are `int` in range 0000–9999 used as `_id` in MongoDB. Displayed zero-padded.
@@ -147,11 +146,11 @@ Optional: `MONGO_DB`, `MONGO_TIMEOUT_MS`, `SERVER_SELECTION_TIMEOUT_MS` (alias),
 - **Config cached** in memory with 30-second TTL (`CONFIG_CACHE_SECONDS`).
 - **Config doc** stored at `_id: "rifa"` in `configuracion` collection.
 - **No blueprints** — each `motores/*.py` module registers routes directly via `register_routes(app)`.
+- **Audit log** (`motores/auditoria.py`): every sensitive operation calls `registrar(accion, coleccion, doc_id, detalle)` which appends to the `auditoria` collection. **Fail-silent by design**: an audit failure never breaks the operation being audited (log warning only). Events carry `fecha`, `usuario`, `rol`, `accion` (`dominio.accion`, e.g. `pago.registrar`), `coleccion`, `doc_id`, `detalle`, `ip`, `ruta` — taken from the Flask request context. Never log passwords or password hashes. Helpers: `diff_dict(antes, despues)` for before/after config/user diffs. Re-exported from `shared` as `auditar` / `auditar_diff`. Browsed at `/auditoria` (admin only).
 
 ## Special behaviors
 - `invalidate_config_cache()` must be called after config writes.
 - `sync_ticket_statuses(valor_boleta)` recalculates `estado` based on `total_abonado` after config changes.
-- Duplicate `_id` writes will fail — `init_db.py` uses `delete_many({})` first.
 
 ## Ledger & data integrity
 - `historial_movimientos` is the single source of truth per ticket; `total_abonado` must equal `movimiento_neto_expr()` (income `pago` + `traslado_entrada` minus `traslado_salida`; egresos excluded). `estado` derives from `total_abonado` only.
@@ -180,6 +179,8 @@ Optional: `MONGO_DB`, `MONGO_TIMEOUT_MS`, `SERVER_SELECTION_TIMEOUT_MS` (alias),
 | `/facturas/nueva/vendedor` | facturacion_vendedor | Create seller invoice — dynamic table: enter tickets + amounts (different per ticket), registers payments + generates invoice |
 | `/api/validar-factura` | facturacion | Real-time invoice validation (no writes) |
 | `/configuracion` | rifas | Config edit |
+| `/auditoria` | auditoria | Audit log browse with filters + pagination (admin only) |
+| `/corte-caja` | corte | Daily cash close: income by method, egresos by type, transfers, theoretical balance + commission report (admin + cajero) |
 | `/health` | health | Liveness: db connected, factura_counter, config doc, required indexes |
 | `/api/boletas/<id>` | boletas | JSON ticket lookup |
 | `/api/clientes` | boletas | Autocomplete (min 2 chars) |

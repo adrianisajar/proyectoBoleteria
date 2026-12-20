@@ -13,6 +13,7 @@ from pymongo.errors import DuplicateKeyError
 
 import database
 from database import boletas, configuracion, traslados
+from motores.auditoria import registrar as auditar
 from motores.cache import invalidate_dashboard_cache
 from motores.config_service import get_config
 from motores.constants import CONFIG_ID, MOV_TRASLADO_ENTRADA, MOV_TRASLADO_SALIDA, MOVIMIENTOS_FIELD
@@ -125,6 +126,19 @@ def registrar_traslado(
 
     con_transaccion(aplicar)
     invalidate_dashboard_cache()
+    auditar(
+        "traslado.registrar",
+        coleccion="traslados",
+        doc_id=traslado_id,
+        detalle={
+            "boleta_origen": origen,
+            "boleta_destino": destino,
+            "valor": valor,
+            "vendedor_id": vendedor_id,
+            "usuario_traslado": usuario,
+            "observaciones": observaciones,
+        },
+    )
 
 
 def revertir_traslado(traslado_id: int, valor_boleta: int) -> None:
@@ -153,6 +167,12 @@ def revertir_traslado(traslado_id: int, valor_boleta: int) -> None:
 
     con_transaccion(_operaciones)
     invalidate_dashboard_cache()
+    auditar(
+        "traslado.revertir",
+        coleccion="traslados",
+        doc_id=traslado_id,
+        detalle={"valor": valor_boleta, "nota": "Reversión de traslado (ambas boletas recalculadas)"},
+    )
 
 
 def _valor_boleta() -> int:

@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block title %}Corte de caja — {{ super() }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+    <div>
+        <p class="text-uppercase text-secondary fw-bold mb-1 small">Cierre del día</p>
+        <h1 class="h3 mb-0">Corte de caja</h1>
+    </div>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2" onclick="window.print()">
+            <i class="bi bi-printer"></i>
+            Imprimir
+        </button>
+    </div>
+</div>
+
+<div class="office-card bg-body p-3 p-md-4 mb-4 d-print-none">
+    <form method="get" action="{{ url_for('corte_caja') }}" class="row g-3 align-items-end">
+        <div class="col-sm-4 col-lg-3">
+            <label class="form-label small text-secondary" for="fecha">Fecha del corte</label>
+            <input type="date" class="form-control" id="fecha" name="fecha" value="{{ fecha }}">
+        </div>
+        <div class="col-sm-4 col-lg-3 d-flex gap-2">
+            <button type="submit" class="btn btn-primary flex-fill d-inline-flex align-items-center justify-content-center gap-2">
+                <i class="bi bi-search"></i>
+                Generar corte
+            </button>
+        </div>
+    </form>
+    {% if fecha_invalida %}
+    <div class="alert alert-warning mt-3 mb-0">Fecha inválida: se mostró el día de hoy.</div>
+    {% endif %}
+</div>
+
+<div class="office-card bg-body p-3 p-md-4 mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+        <div>
+            <h2 class="h5 mb-0">Resumen del {{ fecha }}</h2>
+            <div class="text-secondary small ticket-number">{{ ingresos_cantidad }} pago(s) · {{ egresos_cantidad }} egreso(s) · {{ traslados_lista | length }} traslado(s)</div>
+        </div>
+        <div class="text-md-end">
+            <div class="text-secondary small">Saldo teórico (ingresos − egresos)</div>
+            <div class="h4 mb-0 ticket-number {% if saldo_teorico < 0 %}text-danger{% else %}text-success{% endif %}">${{ "{:,}".format(saldo_teorico).replace(",", ".") }}</div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <div class="border rounded p-3 h-100">
+                <h3 class="h6 fw-bold mb-3"><i class="bi bi-box-arrow-in-down me-2"></i>Ingresos por método</h3>
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Método</th><th class="text-end">Pagos</th><th class="text-end">Total</th></tr></thead>
+                    <tbody>
+                        {% for r in ingresos %}
+                        <tr>
+                            <td>{{ r.label }}</td>
+                            <td class="text-end ticket-number">{{ r.cantidad }}</td>
+                            <td class="text-end ticket-number">${{ "{:,}".format(r.total).replace(",", ".") }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="3" class="text-center text-secondary">Sin ingresos registrados</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr class="fw-bold">
+                            <td>Total</td>
+                            <td class="text-end ticket-number">{{ ingresos_cantidad }}</td>
+                            <td class="text-end ticket-number">${{ "{:,}".format(ingresos_total).replace(",", ".") }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+                <div class="text-secondary small mt-2">Efectivo: <strong>${{ "{:,}".format(ingresos | selectattr('metodo', 'equalto', 'efectivo') | map(attribute='total') | sum | int).replace(",", ".") }}</strong></div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="border rounded p-3 h-100">
+                <h3 class="h6 fw-bold mb-3"><i class="bi bi-box-arrow-up-right me-2"></i>Egresos</h3>
+                <table class="table table-sm mb-0">
+                    <thead><tr><th>Tipo</th><th class="text-end">Total</th></tr></thead>
+                    <tbody>
+                        {% for r in egresos_por_tipo %}
+                        <tr>
+                            <td>{{ {'comision_vendedor': 'Comisión de vendedor', 'general': 'General'}.get(r.tipo, r.tipo) }}</td>
+                            <td class="text-end ticket-number">${{ "{:,}".format(r.total).replace(",", ".") }}</td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="2" class="text-center text-secondary">Sin egresos registrados</td></tr>
+                        {% endfor %}
+                    </tbody>
+                    <tfoot>
+                        <tr class="fw-bold">
+                            <td>Total</td>
+                            <td class="text-end ticket-number">${{ "{:,}".format(egresos_total).replace(",", ".") }}</td>
+                        </tr>
+                    </tfoot>
+                </table>
+                <div class="text-secondary small mt-2">
+                    {% for r in egresos_por_metodo %}{{ r.label }}: <strong>${{ "{:,}".format(r.total).replace(",", ".") }}</strong>{% if not loop.last %} · {% endif %}{% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3 mt-1">
+        <div class="col-md-4">
+            <div class="metric-card bg-body p-3 h-100 border">
+                <div class="metric-label mb-2">Saldo en efectivo</div>
+                <div class="metric-value ticket-number {% if saldo_efectivo < 0 %}text-danger{% endif %}">${{ "{:,}".format(saldo_efectivo).replace(",", ".") }}</div>
+                <div class="text-secondary small">Ingresos − egresos en efectivo</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card bg-body p-3 h-100 border">
+                <div class="metric-label mb-2">Traslados del día</div>
+                <div class="metric-value ticket-number">${{ "{:,}".format(traslado_entrada).replace(",", ".") }}</div>
+                <div class="text-secondary small">Entradas · Salidas: ${{ "{:,}".format(traslado_salida).replace(",", ".") }}</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="metric-card bg-body p-3 h-100 border">
+                <div class="metric-label mb-2">Comisiones pagadas hoy</div>
+                <div class="metric-value ticket-number">${{ "{:,}".format(comision_pagada_hoy).replace(",", ".") }}</div>
+                <div class="text-secondary small">Egresos tipo comisión</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if traslados_lista %}
+<div class="office-card bg-body overflow-hidden mb-4">
+    <div class="p-3 p-md-4 border-bottom">
+        <h2 class="h5 mb-0">Traslados del día</h2>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr><th>N°</th><th>Origen</th><th>Destino</th><th class="text-end">Valor</th><th>Usuario</th></tr>
+            </thead>
+            <tbody>
+                {% for t in traslados_lista %}
+                <tr>
+                    <td class="ticket-number">{{ "%05d"|format(t._id) }}</td>
+                    <td class="ticket-number">#{{ "%04d"|format(t.boleta_origen) }}</td>
+                    <td class="ticket-number">#{{ "%04d"|format(t.boleta_destino) }}</td>
+                    <td class="text-end ticket-number">${{ "{:,}".format(t.valor).replace(",", ".") }}</td>
+                    <td class="small">{{ t.usuario_nombre or t.usuario or "—" }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<div class="office-card bg-body overflow-hidden mb-4">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-column flex-md-row justify-content-between gap-2">
+        <div>
+            <h2 class="h5 mb-0">Comisiones por vendedor</h2>
+            <div class="text-secondary small">Devengado (ventas × tarifa) vs pagado (egresos registrados)</div>
+        </div>
+        <div class="text-md-end">
+            <div class="text-secondary small">Saldo por pagar</div>
+            <div class="h5 mb-0 ticket-number {% if comisiones.total_saldo > 0 %}text-danger{% endif %}">${{ "{:,}".format(comisiones.total_saldo).replace(",", ".") }}</div>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Vendedor</th>
+                    <th class="text-end">Vendidas</th>
+                    <th class="text-end">Tarifa/boleta</th>
+                    <th class="text-end">Devengado</th>
+                    <th class="text-end">Pagado</th>
+                    <th class="text-end">Saldo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for f in comisiones.filas %}
+                <tr>
+                    <td>{{ f.nombre }} <span class="text-secondary small ticket-number">{{ f.vendedor_id }}</span></td>
+                    <td class="text-end ticket-number">{{ f.vendidas }}</td>
+                    <td class="text-end ticket-number">${{ "{:,}".format(f.comision_por_boleta).replace(",", ".") }}</td>
+                    <td class="text-end ticket-number">${{ "{:,}".format(f.devengado).replace(",", ".") }}</td>
+                    <td class="text-end ticket-number">${{ "{:,}".format(f.pagado).replace(",", ".") }}</td>
+                    <td class="text-end ticket-number {% if f.saldo > 0 %}text-danger{% elif f.saldo < 0 %}text-success{% endif %}">${{ "{:,}".format(f.saldo).replace(",", ".") }}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="text-center text-secondary py-4">Sin comisiones registradas</td></tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr class="fw-bold">
+                    <td>Totales</td>
+                    <td></td>
+                    <td></td>
+                    <td class="text-end ticket-number">${{ "{:,}".format(comisiones.total_devengado).replace(",", ".") }}</td>
+                    <td class="text-end ticket-number">${{ "{:,}".format(comisiones.total_pagado).replace(",", ".") }}</td>
+                    <td class="text-end ticket-number">${{ "{:,}".format(comisiones.total_saldo).replace(",", ".") }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+
+<div class="text-secondary small d-none d-print-block">
+    Corte de caja generado el {{ fecha }} · Sistema de Facturación
+</div>
+{% endblock %}

@@ -3,6 +3,5 @@ pymongo>=4.7,<5
 python-dotenv>=1.0,<2
 Werkzeug>=3.0,<4
 dnspython>=2.6,<3
-openpyxl>=3.1,<4
 waitress>=3.0,<4
 Flask-Session>=0.5,<1

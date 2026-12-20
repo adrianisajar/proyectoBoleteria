@@ -1,4 +1,4 @@
-from database import boletas, configuracion, facturas, login_intentos, rifas, traslados, usuarios, vendedores
+from database import auditoria, boletas, configuracion, facturas, login_intentos, rifas, traslados, usuarios, vendedores
 from motores.config_service import get_config
 from motores.constants import MOV_PAGO, MOVIMIENTOS_FIELD
 from motores.payment_service import build_boletas_info_snapshot
@@ -48,6 +48,11 @@ REQUIRED_INDEXES = {
         ({"usuario": 1}, "usuario_1"),
         ({"rol": 1}, "usuarios_rol_1"),
     ],
+    "auditoria": [
+        ({"fecha": -1}, "auditoria_fecha_-1"),
+        ({"usuario": 1, "accion": 1}, "auditoria_usuario_1_accion_1"),
+        ({"accion": 1, "fecha": -1}, "auditoria_accion_1_fecha_-1"),
+    ],
 }
 
 COLLECTIONS = {
@@ -58,6 +63,7 @@ COLLECTIONS = {
     "configuracion": configuracion,
     "traslados": traslados,
     "usuarios": usuarios,
+    "auditoria": auditoria,
 }
 
 

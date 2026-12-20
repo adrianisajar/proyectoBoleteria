@@ -16,12 +16,12 @@ from werkzeug.security import generate_password_hash
 
 import database
 from app import app as flask_app
-from database import boletas, configuracion, facturas, login_intentos, reservas, rifas, traslados, usuarios, vendedores
+from database import auditoria, boletas, configuracion, facturas, login_intentos, reservas, rifas, traslados, usuarios, vendedores
 from motores.cache import invalidate_config_cache, invalidate_dashboard_cache
 from motores.fechas import now_local
 from optimizar_db import REQUIRED_INDEXES
 
-if any(col is None for col in (boletas, vendedores, configuracion, facturas, rifas, usuarios)):
+if any(col is None for col in (boletas, vendedores, configuracion, facturas, rifas, usuarios, auditoria)):
     pytest.skip("MongoDB no disponible: se omiten los tests que requieren base de datos.", allow_module_level=True)
 
 COMISION_TIERS = [
@@ -123,6 +123,7 @@ def _seed_once():
     traslados.drop()
     reservas.drop()
     login_intentos.drop()
+    auditoria.drop()
     _seed_usuarios()
 
     rifa_id = rifas.insert_one(
@@ -166,6 +167,7 @@ def _reset():
     traslados.delete_many({})
     reservas.delete_many({})
     login_intentos.delete_many({})
+    auditoria.delete_many({})
     boletas.update_many(
         {},
         {

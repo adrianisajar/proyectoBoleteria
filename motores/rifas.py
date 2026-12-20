@@ -4,6 +4,8 @@ from motores.config_service import get_rifa_activa
 from motores.constants import CONFIG_ID, DEFAULT_CONFIG
 from motores.fechas import now_local
 from motores.shared import (
+    auditar,
+    auditar_diff,
     configuracion,
     crear_nueva_rifa,
     flash,
@@ -45,10 +47,12 @@ def register_routes(app: Flask) -> None:
                     "telefono": sanitizar_texto(request.form.get("telefono", ""), "numbers"),
                     "ciudad": sanitizar_texto(request.form.get("ciudad", ""), "titulo").upper(),
                 }
+                antes = {k: config.get(k) for k in update}
                 try:
                     configuracion.update_one({"_id": CONFIG_ID}, {"$set": update}, upsert=True)
                     invalidate_config_cache()
                     invalidate_dashboard_cache()
+                    auditar("config.empresa", coleccion="configuracion", doc_id=CONFIG_ID, detalle={"cambios": auditar_diff(antes, update)})
                     flash("Datos de la empresa guardados.", "success")
                 except Exception as exc:
                     flash(safe_error_message(exc), "danger")
@@ -92,6 +96,13 @@ def register_routes(app: Flask) -> None:
                     sync_ticket_statuses(valor_boleta)
                     invalidate_dashboard_cache()
                     invalidate_config_cache()
+                    despues = {"nombre": nombre, "valor_boleta": valor_boleta, "cantidad_boletas": cantidad_boletas}
+                    antes = {
+                        "nombre": (rifa or {}).get("nombre"),
+                        "valor_boleta": (rifa or {}).get("valor_boleta"),
+                        "cantidad_boletas": (rifa or {}).get("cantidad_boletas"),
+                    }
+                    auditar("config.guardar", coleccion="rifas", doc_id=(rifa or {}).get("_id"), detalle={"cambios": auditar_diff(antes, despues)})
                     flash("Parámetros de la rifa guardados.", "success")
                     return redirect(url_for("configuracion_panel"))
 
@@ -121,6 +132,12 @@ def register_routes(app: Flask) -> None:
                             current_app.logger.warning("No se pudo actualizar comisiones en el documento de rifa: %s", exc)
                             flash("Advertencia: no se pudo actualizar comisiones en el documento de rifa.", "warning")
                         invalidate_config_cache()
+                        auditar(
+                            "config.comisiones",
+                            coleccion="rifas",
+                            doc_id=(rifa or {}).get("_id"),
+                            detalle={"cambios": auditar_diff((rifa or {}).get("comisiones_tiers"), nuevos_tiers)},
+                        )
                         flash("Comisiones guardadas correctamente.", "success")
                 except Exception as exc:
                     flash(safe_error_message(exc), "danger")
@@ -170,6 +187,19 @@ def register_routes(app: Flask) -> None:
             return redirect(url_for("configuracion_panel"))
 
         flash("Nueva rifa creada correctamente.", "success")
+        auditar(
+            "rifa.nueva",
+            coleccion="rifas",
+            doc_id=nombre,
+            detalle={
+                "nombre": nombre,
+                "valor_boleta": valor_boleta,
+                "cantidad_boletas": cantidad_boletas,
+                "conservar_vendedores": conservar_vendedores,
+                "conservar_reservas": conservar_reservas,
+                "reservas_aplicadas": (resumen or {}).get("reservas_aplicadas", 0),
+            },
+        )
         if conservar_reservas:
             aplicadas = int((resumen or {}).get("reservas_aplicadas", 0) or 0)
             omitidas = (resumen or {}).get("reservas_omitidas", []) or []

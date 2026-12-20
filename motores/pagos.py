@@ -22,6 +22,7 @@ from motores.constants import (
 from motores.errores import safe_error_message
 from motores.fechas import now_local
 from motores.shared import (
+    auditar,
     boletas,
     estado_pipeline_expr,
     flash,
@@ -163,8 +164,10 @@ def _procesar_guardar(vendedor_id: str, perfil_update: dict) -> None:
     vendedores.update_one({"_id": vendedor_id}, perfil_update, upsert=True)
     if existe:
         flash(f"Vendedor {vendedor_id} actualizado.", "info")
+        auditar("vendedor.actualizar", coleccion="vendedores", doc_id=vendedor_id, detalle={"cambios": perfil_update.get("$set", {})})
     else:
         flash(f"Vendedor {vendedor_id} creado.", "success")
+        auditar("vendedor.crear", coleccion="vendedores", doc_id=vendedor_id, detalle={"datos": perfil_update.get("$set", {})})
 
 
 def _boletas_con_pagos(ids: list[int]) -> list[int]:
@@ -267,6 +270,19 @@ def _procesar_asignar(
     if faltantes:
         mensaje += f" {faltantes} no exist\u00edan en la colecci\u00f3n boletas."
     flash(mensaje, "success")
+    auditar(
+        "vendedor.asignar",
+        coleccion="boletas",
+        doc_id=sorted(existentes),
+        detalle={
+            "vendedor_id": vendedor_id,
+            "cantidad": len(existentes),
+            "reasignadas": sorted(de_otro.keys()),
+            "fecha_adquisicion": fecha_adquisicion or None,
+            "con_pagos": len(con_pagos),
+            "faltantes": faltantes,
+        },
+    )
 
 
 def _procesar_quitar(vendedor_id: str, boleta_ids: list[int], perfil_update: dict, valor_boleta: int) -> None:
@@ -309,6 +325,12 @@ def _procesar_quitar(vendedor_id: str, boleta_ids: list[int], perfil_update: dic
     if faltantes:
         mensaje += f" {faltantes} no exist\u00edan en la colecci\u00f3n boletas."
     flash(mensaje, "success")
+    auditar(
+        "vendedor.quitar",
+        coleccion="boletas",
+        doc_id=sorted(existentes),
+        detalle={"vendedor_id": vendedor_id, "cantidad": len(existentes), "faltantes": faltantes},
+    )
 
 
 def _procesar_eliminar(vendedor_id: str, valor_boleta: int) -> None:
@@ -344,6 +366,12 @@ def _procesar_eliminar(vendedor_id: str, valor_boleta: int) -> None:
     vendedores.delete_one({"_id": vendedor_id})
     invalidate_dashboard_cache()
     flash(f"Vendedor {vendedor_id} ({vendedor_doc.get('nombre', '')}) eliminado con {len(boletas_ids_vendor)} boleta(s) liberada(s).", "success")
+    auditar(
+        "vendedor.eliminar",
+        coleccion="vendedores",
+        doc_id=vendedor_id,
+        detalle={"nombre": vendedor_doc.get("nombre", ""), "boletas_liberadas": len(boletas_ids_vendor)},
+    )
 
 
 def _procesar_cambiar_nombre(vendedor_id: str, nombre_nuevo: str) -> None:
@@ -362,6 +390,12 @@ def _procesar_cambiar_nombre(vendedor_id: str, nombre_nuevo: str) -> None:
     vendedores.update_one({"_id": vendedor_id}, {"$set": {"nombre": nombre_nuevo}})
     invalidate_dashboard_cache()
     flash(f"Vendedor {vendedor_id}: nombre cambiado a {nombre_nuevo}.", "success")
+    auditar(
+        "vendedor.cambiar_nombre",
+        coleccion="vendedores",
+        doc_id=vendedor_id,
+        detalle={"antes": vendedor_doc.get("nombre", ""), "después": nombre_nuevo},
+    )
 
 
 def _procesar_registrar_fecha(vendedor_id: str, form_data: dict) -> None:
@@ -403,6 +437,12 @@ def _procesar_registrar_fecha(vendedor_id: str, form_data: dict) -> None:
     if faltantes:
         mensaje += f" {faltantes} no existían en la colección boletas."
     flash(mensaje, "success")
+    auditar(
+        "vendedor.registrar_fecha",
+        coleccion="boletas",
+        doc_id=sorted(existentes),
+        detalle={"vendedor_id": vendedor_id, "fecha_adquisicion": fecha_raw, "modificadas": result.modified_count},
+    )
 
 
 def register_routes(app: Flask) -> None:
@@ -572,7 +612,7 @@ def register_routes(app: Flask) -> None:
         try:
             require_collections()
             int_ids = [int(b) for b in boletas_list if isinstance(b, int) and BOLETA_MIN <= b <= BOLETA_MAX]
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return jsonify({"ok": False, "error": "Boleta(s) inv\u00e1lida(s)."}), 400
         if not int_ids:
             return jsonify({"ok": True, "resultados": []})
@@ -756,7 +796,7 @@ def register_routes(app: Flask) -> None:
                 continue
             try:
                 b = int(boleta)
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 continue
             if not (BOLETA_MIN <= b <= BOLETA_MAX):
                 continue

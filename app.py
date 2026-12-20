@@ -16,8 +16,10 @@ from flask import Flask
 from flask_session import Session
 
 from database import client
+from motores.auditoria import register_routes as register_auditoria
 from motores.boletas import register_routes as register_boletas
 from motores.compradores import register_routes as register_compradores
+from motores.corte import register_routes as register_corte
 from motores.csrf import register_csrf
 from motores.egresos import register_routes as register_egresos
 from motores.errores import register_error_handlers
@@ -111,6 +113,8 @@ register_compradores(app)
 register_egresos(app)
 register_traslados(app)
 register_usuarios(app)
+register_auditoria(app)
+register_corte(app)
 register_health(app)
 register_error_handlers(app)
 

@@ -74,3 +74,4 @@ usuarios: Collection | None = db["usuarios"] if db is not None else None
 traslados: Collection | None = db["traslados"] if db is not None else None
 reservas: Collection | None = db["reservas"] if db is not None else None
 login_intentos: Collection | None = db["login_intentos"] if db is not None else None
+auditoria: Collection | None = db["auditoria"] if db is not None else None

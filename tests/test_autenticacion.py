@@ -83,9 +83,8 @@ def test_caja_no_accede_admin(client_caja):
 
 
 def test_caja_no_accede_dashboard(client_caja):
-    for ruta in ("/dashboard", "/reportes/modelo-rifa.xlsx"):
-        resp = client_caja.get(ruta)
-        assert resp.status_code == 403, ruta
+    resp = client_caja.get("/dashboard")
+    assert resp.status_code == 403
 
 
 def test_caja_accede_operacion_diaria(client_caja):

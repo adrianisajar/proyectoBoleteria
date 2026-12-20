@@ -19,6 +19,7 @@ from motores.constants import (
 )
 from motores.errores import safe_error_message
 from motores.shared import (
+    auditar,
     boletas,
     build_consulta_context,
     build_page_url,
@@ -319,6 +320,17 @@ def register_routes(app: Flask) -> None:
                 return redirect(url_for("consultas", numero=f"{boleta_id:04d}"))
 
             invalidate_dashboard_cache()
+            auditar(
+                "boleta.guardar",
+                coleccion="boletas",
+                doc_id=boleta_id,
+                detalle={
+                    "cliente": nombre,
+                    "telefono": telefono,
+                    "direccion": direccion,
+                    "vendedor_id": vendedor_id or None,
+                },
+            )
             flash(f"Datos guardados para #{boleta_id:04d}.", "success")
         except Exception as exc:
             flash(_safe_flash_error(exc), "danger")
@@ -335,7 +347,7 @@ def register_routes(app: Flask) -> None:
 
         try:
             require_collections()
-            doc = boletas.find_one({"_id": boleta_id}, {"_id": 1, "vendedor_id": 1})
+            doc = boletas.find_one({"_id": boleta_id}, {"_id": 1, "vendedor_id": 1, "cliente": 1})
             if not doc:
                 flash(f"No existe la boleta #{boleta_id:04d}.", "warning")
                 return redirect(url_for("consultas"))
@@ -351,6 +363,15 @@ def register_routes(app: Flask) -> None:
                 return redirect(url_for("consultas", numero=f"{boleta_id:04d}"))
 
             invalidate_dashboard_cache()
+            auditar(
+                "boleta.limpiar",
+                coleccion="boletas",
+                doc_id=boleta_id,
+                detalle={
+                    "cliente_eliminado": (doc.get("cliente") or {}).get("nombre") or None,
+                    "vendedor_id": doc.get("vendedor_id") or None,
+                },
+            )
             flash(f"Datos del cliente eliminados de #{boleta_id:04d}.", "success")
         except Exception as exc:
             flash(_safe_flash_error(exc), "danger")
@@ -504,7 +525,7 @@ def register_routes(app: Flask) -> None:
         try:
             require_collections()
             int_ids = [int(b) for b in boletas_list if isinstance(b, int) and BOLETA_MIN <= b <= BOLETA_MAX]
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return jsonify({"ok": False, "error": "Boleta(s) inv\u00e1lida(s)."}), 400
         try:
             docs = {d["_id"]: d for d in boletas.find({"_id": {"$in": int_ids}}, {"_id": 1, "vendedor_id": 1, "estado": 1, "total_abonado": 1})}
@@ -538,7 +559,7 @@ def register_routes(app: Flask) -> None:
         try:
             require_collections()
             int_ids = [int(b) for b in boletas_list if isinstance(b, int) and BOLETA_MIN <= b <= BOLETA_MAX]
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return jsonify({"ok": False, "error": "Boleta(s) inv\u00e1lida(s)."}), 400
         try:
             docs = {d["_id"]: d for d in boletas.find({"_id": {"$in": int_ids}}, {"_id": 1, "estado": 1, "vendedor_id": 1, "total_abonado": 1, "cliente": 1})}

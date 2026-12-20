@@ -1,5 +1,8 @@
 .env
+.env.local
+.env.*.local
 respaldos/
+*.zip
 __pycache__/
 **/__pycache__/
 *.py[cod]
@@ -21,13 +24,12 @@ build/
 .eggs/
 .coverage
 htmlcov/
-$null
 .agents/
-.mypy_cache/
 scripts/debug*.py
 scripts/test_*.py
 scripts/*.cmd
 scripts/*.ps1
+deploy/certs/
 *.pdf
 *.docx
 *.swp
@@ -41,3 +43,6 @@ scripts/*.ps1
 .idea/
 .vscode/
 *.xlsx
+.DS_Store
+Thumbs.db
+desktop.ini

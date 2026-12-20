@@ -5,6 +5,10 @@ _APP_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _APP_ROOT not in sys.path:
     sys.path.insert(0, _APP_ROOT)
 
+from motores.auditoria import (  # re-export
+    registrar as auditar,
+    diff_dict as auditar_diff,
+)
 from motores.auth import role_required, current_user, has_role, home_endpoint
 from motores.vendor_service import (  # re-export
     normalize_vendedor_id,
@@ -56,7 +60,7 @@ from flask import (
     request,
     url_for,
 )
-from database import boletas, configuracion, facturas, rifas, traslados, vendedores, usuarios, reservas
+from database import boletas, configuracion, facturas, rifas, traslados, vendedores, usuarios, reservas, auditoria
 from motores.constants import (
     BOLETA_MIN,
     BOLETA_MAX,
@@ -76,23 +80,11 @@ from motores.constants import (
     METODO_PAGO_DELIO,
     REFERENCIA_N_A,
     USUARIO_SISTEMA,
-    MODELO_RIFA_HEADERS,
-    XLSX_NS,
-    XLSX_REL_NS,
 )
 from motores.validacion import parse_int_filter, ticket_number_query, parse_money, parse_boletas_detailed, parse_boletas
 from motores.consulta_service import (  # re-export
     build_consulta_context,
     build_page_url,
-)
-from motores.excel_service import (  # re-export
-    compact_model_payments,
-    append_model_payment_slots,
-    modelo_rifa_report_rows,
-    vendor_from_excel,
-    is_assignable_vendor_cell,
-    read_xlsx_first_sheet_rows,
-    row_value,
 )
 from motores.rifa_lifecycle import (  # re-export
     crear_indices_boletas,

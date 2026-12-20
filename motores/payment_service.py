@@ -4,6 +4,7 @@ from datetime import datetime
 from pymongo.results import BulkWriteResult
 
 from database import boletas, configuracion, facturas, vendedores
+from motores.auditoria import registrar as auditar
 from motores.auth import current_user
 from motores.cache import invalidate_dashboard_cache
 from motores.config_service import get_config, require_collections
@@ -328,6 +329,22 @@ def registrar_abono_lote(
     if temp_id:
         _limpiar_temp_batch(temp_id)
     invalidate_dashboard_cache()
+    auditar(
+        "pago.registrar",
+        coleccion="boletas",
+        doc_id=sorted(boleta_ids),
+        detalle={
+            "valor_abono": valor_abono,
+            "metodo": form_data["metodo"],
+            "referencia": ref or None,
+            "banco": banco or None,
+            "fecha": form_data.get("fecha"),
+            "factura_id": factura_id,
+            "boletas": len(boleta_ids),
+            "aplicadas": result.matched_count,
+            "excedente": bool(permitir_pagadas),
+        },
+    )
     return result
 
 

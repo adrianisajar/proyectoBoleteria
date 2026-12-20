@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 
 from flask import Flask, Response, current_app
 
+from motores.auditoria import registrar as auditar
 from motores.constants import METODO_PAGO_DELIO, METODO_TRANSFERENCIA, USUARIO_SISTEMA
 from motores.db_tx import con_transaccion
 from motores.egreso_service import rollback_egresos_por_factura
@@ -302,6 +303,18 @@ def register_routes(app: Flask) -> None:
             return redirect(url_for("ver_factura", factura_id=factura_id))
 
         invalidate_dashboard_cache()
+        auditar(
+            "factura.anular",
+            coleccion="facturas",
+            doc_id=factura_id,
+            detalle={
+                "tipo": factura.get("tipo"),
+                "valor_total": factura.get("valor_total"),
+                "motivo": motivo,
+                "boletas": factura.get("boletas") or [],
+                "usuario_anulacion": user,
+            },
+        )
         flash(f"Factura N\u00b0 {factura_id:05d} anulada.", "success")
         return redirect(url_for("ver_factura", factura_id=factura_id))
 

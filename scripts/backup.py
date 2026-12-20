@@ -2,12 +2,16 @@
 
 Uso:
     python scripts/backup.py [--dest DIR] [--keep N] [--quiet]
+    python scripts/backup.py --verify respaldos/backup_20260101_120000.zip
     python scripts/backup.py --import backup_20260101_120000.zip --admin-password PASS
 
 Crea respaldos con el mismo formato del endpoint /backup (un archivo
 ``backup.json`` dentro del ZIP) y elimina los respaldos más antiguos dejando
-solo los últimos ``--keep``. Se puede programar con el Programador de tareas de
-Windows, por ejemplo:
+solo los últimos ``--keep``. Tras crear cada respaldo lo **verifica** (CRC de
+todas las entradas, reparseo del JSON y conteos por colección contra la base);
+si la verificación falla sale con código 2 para que el Programador de tareas
+reporte el error. Se puede programar con el Programador de tareas de Windows,
+por ejemplo:
 
     schtasks /Create /SC DAILY /ST 23:00 /TN "BoleteriaBackup" ^
       /TR "C:\\app_boleteria\\.venv\\Scripts\\python.exe C:\\app_boleteria\\scripts\\backup.py"
@@ -48,8 +52,11 @@ COLECCIONES = [
 MAX_UNCOMPRESSED_BYTES = 500 * 1024 * 1024  # 500 MB ZIP bomb limit
 
 
-def crear_respaldo(dest: str) -> tuple[str, int]:
-    """Export all collections to backup_<fecha>.zip and return (ruta, total_docs).
+def crear_respaldo(dest: str) -> tuple[str, int, dict[str, int]]:
+    """Export all collections to backup_<fecha>.zip and return (ruta, total, conteos).
+
+    ``conteos`` maps collection name -> number of documents written, so the
+    caller can verify the archive against the source counts.
 
     Serializes each collection independently to reduce peak RAM — the full
     JSON string is never held in memory simultaneously for all collections.
@@ -60,12 +67,14 @@ def crear_respaldo(dest: str) -> tuple[str, int]:
     filename = f"backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.zip"
     path = os.path.join(dest, filename)
     total = 0
+    conteos: dict[str, int] = {}
     parts: list[str] = ["{"]
     first = True
     for nombre, col in COLECCIONES:
         if col is None:
             continue
         docs = list(col.find({}))
+        conteos[nombre] = len(docs)
         total += len(docs)
         separator = "" if first else ","
         first = False
@@ -77,7 +86,40 @@ def crear_respaldo(dest: str) -> tuple[str, int]:
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("backup.json", data)
     del data  # release merged string
-    return path, total
+    return path, total, conteos
+
+
+def verificar_respaldo(path: str, conteos_esperados: dict[str, int] | None = None) -> dict[str, int]:
+    """Verify a backup ZIP: CRC integrity, JSON reparse and per-collection counts.
+
+    Reopens the archive, runs ``ZipFile.testzip()`` (CRC check on every entry),
+    parses ``backup.json`` again and — when ``conteos_esperados`` is given —
+    compares the document counts against the source counts taken at creation
+    time. Raises ``ValueError`` on any mismatch so scheduled runs fail loudly.
+    Returns the counts found inside the archive.
+    """
+    if not os.path.isfile(path):
+        raise ValueError(f"Respaldo no encontrado: {path}")
+    with zipfile.ZipFile(path, "r") as zf:
+        _validar_zip_seguro(zf)
+        corrupto = zf.testzip()
+        if corrupto is not None:
+            raise ValueError(f"Respaldo corrupto (CRC inválido): {corrupto}")
+        if "backup.json" not in zf.namelist():
+            raise ValueError("El ZIP no contiene backup.json.")
+        data = json_util.loads(zf.read("backup.json"))
+    _validar_estructura(data)
+    conteos = {nombre: len(docs) for nombre, docs in data.items()}
+    if conteos_esperados is not None:
+        faltantes = {n for n in conteos_esperados if n not in conteos}
+        if faltantes:
+            raise ValueError(f"Faltan colecciones en el respaldo: {', '.join(sorted(faltantes))}.")
+        diferencias = {
+            f"{n}: esperado {conteos_esperados[n]}, encontrado {conteos.get(n, 0)}" for n in conteos_esperados if conteos.get(n, 0) != conteos_esperados[n]
+        }
+        if diferencias:
+            raise ValueError("Conteos distintos entre la base y el respaldo: " + "; ".join(sorted(diferencias)) + ".")
+    return conteos
 
 
 def limpiar_respaldos(dest: str, keep: int) -> list[str]:
@@ -201,9 +243,21 @@ def main() -> int:
     parser.add_argument("--dest", default=os.getenv("BACKUP_DIR") or "respaldos", help="Carpeta destino (default: respaldos o $BACKUP_DIR).")
     parser.add_argument("--keep", type=int, default=int(os.getenv("BACKUP_KEEP") or "30"), help="Número de respaldos a conservar (default: 30).")
     parser.add_argument("--quiet", action="store_true", help="No imprimir nada en caso de éxito.")
+    parser.add_argument("--verify", dest="verify_file", metavar="ZIP", help="Solo verificar un respaldo existente (CRC + conteos) y salir.")
     parser.add_argument("--import", dest="import_file", metavar="ZIP", help="Importar un respaldo ZIP (requiere --admin-password).")
     parser.add_argument("--admin-password", dest="admin_password", default=None, help="Contraseña de administrador para importación.")
+    parser.add_argument("--no-verify", dest="no_verify", action="store_true", help="Omitir la verificación posterior al respaldo.")
     args = parser.parse_args()
+
+    if args.verify_file:
+        try:
+            conteos = verificar_respaldo(args.verify_file)
+        except Exception as exc:
+            print(f"[ERROR] Respaldo inválido: {exc}", file=sys.stderr)
+            return 1
+        total = sum(conteos.values())
+        print(f"[OK] Respaldo verificado: {args.verify_file} ({total} documentos en {len(conteos)} colecciones).")
+        return 0
 
     if args.import_file:
         password = args.admin_password
@@ -217,13 +271,27 @@ def main() -> int:
         return 0
 
     try:
-        path, total = crear_respaldo(args.dest)
+        path, total, conteos = crear_respaldo(args.dest)
+    except Exception as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 1
+
+    if not args.no_verify:
+        try:
+            verificar_respaldo(path, conteos)
+        except Exception as exc:
+            # Exit code != 0 so Task Scheduler marks the run as failed.
+            print(f"[ERROR] Verificación del respaldo falló: {exc}", file=sys.stderr)
+            return 2
+
+    try:
         removidos = limpiar_respaldos(args.dest, args.keep)
     except Exception as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 1
     if not args.quiet:
-        print(f"[OK] Respaldo creado: {path} ({total} documentos).")
+        verificado = " y verificado" if not args.no_verify else ""
+        print(f"[OK] Respaldo creado{verificado}: {path} ({total} documentos).")
         if removidos:
             print(f"[OK] Respaldos antiguos eliminados: {len(removidos)}.")
     return 0

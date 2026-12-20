@@ -199,18 +199,21 @@
                     </li>
                     {% if can('admin', 'cajero') %}
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle {% if request.endpoint in ['traslados_list', 'nuevo_traslado', 'ver_traslado'] %}active{% endif %}" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Operaciones</a>
+                        <a class="nav-link dropdown-toggle {% if request.endpoint in ['traslados_list', 'nuevo_traslado', 'ver_traslado', 'corte_caja'] %}active{% endif %}" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Operaciones</a>
                         <ul class="dropdown-menu dropdown-menu-end">
                             <li><a class="dropdown-item {% if request.endpoint == 'traslados_list' %}active{% endif %}" href="{{ url_for('traslados_list') }}"><i class="bi bi-arrow-left-right me-2"></i>Traslados de saldo</a></li>
                             <li><a class="dropdown-item {% if request.endpoint == 'nuevo_traslado' %}active{% endif %}" href="{{ url_for('nuevo_traslado') }}"><i class="bi bi-plus-circle me-2"></i>Nuevo traslado</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><a class="dropdown-item {% if request.endpoint == 'corte_caja' %}active{% endif %}" href="{{ url_for('corte_caja') }}"><i class="bi bi-cash-stack me-2"></i>Corte de caja</a></li>
                         </ul>
                     </li>
                     {% endif %}
                     {% if can('admin') %}
                     <li class="nav-item dropdown">
-                        <a class="nav-link dropdown-toggle {% if request.endpoint in ['configuracion_panel', 'backup'] %}active{% endif %}" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Config</a>
+                        <a class="nav-link dropdown-toggle {% if request.endpoint in ['configuracion_panel', 'backup', 'auditoria_list'] %}active{% endif %}" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Config</a>
                         <ul class="dropdown-menu dropdown-menu-end">
                             <li><a class="dropdown-item {% if request.endpoint == 'configuracion_panel' %}active{% endif %}" href="{{ url_for('configuracion_panel') }}"><i class="bi bi-gear me-2"></i>Configuración</a></li>
+                            <li><a class="dropdown-item {% if request.endpoint == 'auditoria_list' %}active{% endif %}" href="{{ url_for('auditoria_list') }}"><i class="bi bi-clock-history me-2"></i>Auditoría</a></li>
                             <li><hr class="dropdown-divider"></li>
                             <li><a class="dropdown-item {% if request.endpoint == 'backup' %}active{% endif %}" href="{{ url_for('backup') }}"><i class="bi bi-cloud-download me-2"></i>Respaldos</a></li>
                         </ul>

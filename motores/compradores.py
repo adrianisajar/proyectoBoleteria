@@ -256,7 +256,7 @@ def _procesar_reservas_bulk(rows: list) -> dict:
             continue
         try:
             bid = int(str(row.get("boleta", "")).strip())
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             invalidas.append(str(row.get("boleta", "")))
             continue
         if not (BOLETA_MIN <= bid <= BOLETA_MAX):
@@ -382,7 +382,7 @@ def register_routes(app: Flask) -> None:
         for b in boletas_list:
             try:
                 bid = int(b)
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 resultados[str(b)] = {"existe": False}
                 continue
             doc = docs.get(bid)
@@ -421,7 +421,7 @@ def register_routes(app: Flask) -> None:
                 errors = []
                 try:
                     bid = int(boleta_raw)
-                except (ValueError, TypeError):
+                except ValueError, TypeError:
                     bid = None
                     errors.append("Número de boleta inválido.")
                 if bid is not None and not (BOLETA_MIN <= bid <= BOLETA_MAX):
@@ -453,7 +453,7 @@ def register_routes(app: Flask) -> None:
             elif action == "eliminar":
                 try:
                     bid = int(request.form.get("boleta", ""))
-                except (ValueError, TypeError):
+                except ValueError, TypeError:
                     bid = None
                 if bid is None or bid < BOLETA_MIN or bid > BOLETA_MAX:
                     flash("Número de boleta inválido.", "danger")

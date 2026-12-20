@@ -10,6 +10,7 @@ import uuid
 from pymongo import UpdateOne
 
 from database import boletas
+from motores.auditoria import registrar as auditar
 from motores.cache import invalidate_dashboard_cache
 from motores.constants import MOV_EGRESO, MOVIMIENTOS_FIELD
 from motores.db_tx import con_transaccion
@@ -98,6 +99,18 @@ def registrar_egresos(factura_id: int, rows: list[dict], fecha: str, usuario: st
 
     con_transaccion(_operaciones)
     invalidate_dashboard_cache()
+    auditar(
+        "egreso.registrar",
+        coleccion="facturas",
+        doc_id=factura_id,
+        detalle={
+            "sub_tipo": sub_tipo,
+            "lineas": len(rows),
+            "total": sum(int(r["valor"]) for r in rows),
+            "boletas": [r["boleta"] for r in rows],
+            "usuario_egreso": usuario,
+        },
+    )
 
 
 def rollback_egresos_por_factura(factura_id: int, session=None) -> None:

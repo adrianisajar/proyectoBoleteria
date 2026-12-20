@@ -1,7 +1,44 @@
 [tool.ruff]
-target-version = "py311"
+target-version = "py314"
 line-length = 160
 extend-exclude = [".agents", "build", "dist"]
+
+# ── mypy (gradual): estricto solo en los módulos nuevos; el resto se limpia
+# poco a poco. Ejecutar con: python -m mypy
+[tool.mypy]
+python_version = "3.14"
+ignore_missing_imports = true
+check_untyped_defs = false
+show_error_codes = true
+warn_unused_configs = true
+
+[[tool.mypy.overrides]]
+module = ["motores.*", "app", "database", "optimizar_db", "run_server", "backup", "integridad"]
+ignore_errors = true
+
+[[tool.mypy.overrides]]
+module = ["motores.auditoria", "motores.corte", "motores.db_tx"]
+ignore_errors = false
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+no_implicit_optional = true
+warn_return_any = true
+warn_unused_ignores = true
+
+[tool.coverage.run]
+source = ["motores"]
+omit = ["tests/*", ".venv/*"]
+branch = false
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true
+exclude_lines = [
+  "pragma: no cover",
+  "if TYPE_CHECKING:",
+  "raise NotImplementedError",
+  "if __name__ == .__main__.:",
+]
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "UP", "B", "SIM", "RUF", "PLC", "PLW", "PIE", "BLE", "S"]
@@ -21,7 +58,6 @@ ignore = [
 "run_server.py" = ["E402", "S104"]
 "tests/conftest.py" = ["E402", "S105"]
 "tests/test_autenticacion.py" = ["S106"]
-"build_exe.py" = ["S603"]
 
 [tool.ruff.format]
 quote-style = "double"

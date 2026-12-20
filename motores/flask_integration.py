@@ -29,7 +29,7 @@ def register_template_filters(app: Flask) -> None:
         """Jinja filter: format an int amount as COP (e.g. $70.000)."""
         try:
             amount = int(value or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             amount = 0
         return f"${amount:,}".replace(",", ".")
 
@@ -38,7 +38,7 @@ def register_template_filters(app: Flask) -> None:
         """Jinja filter: format a number as a trimmed percentage."""
         try:
             number = float(value or 0)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             number = 0
         return f"{number:.2f}".rstrip("0").rstrip(".")
 
@@ -55,13 +55,13 @@ def register_template_filters(app: Flask) -> None:
         if isinstance(value, str):
             try:
                 value = datetime.fromisoformat(value)
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 return value if value else "—"
         try:
             if with_time:
                 return value.strftime("%d/%m/%Y %H:%M")
             return value.strftime("%d/%m/%Y")
-        except (AttributeError, ValueError):
+        except AttributeError, ValueError:
             return str(value)
 
 

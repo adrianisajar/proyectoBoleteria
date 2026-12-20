@@ -11,8 +11,8 @@ class EstadoBoletaInvalido(Exception):
 # FSM — Matriz de transiciones de estado permitidas
 # ──────────────────────────────────────────────────────────────────────────────
 # Estado siempre se DERIVA de (total_abonado, cliente, vendedor_id) nunca se
-# setea directamente.  Las únicas excepciones son init_db (disponible) y
-# rifa_lifecycle (pipeline).  Cada función que modifica boletas DEBE terminar
+# setea directamente.  La única excepción es rifa_lifecycle (pipeline).  Cada
+# función que modifica boletas DEBE terminar
 # con un ``$set: {estado: estado_pipeline_expr(valor_boleta)}`` en su pipeline.
 #
 # Transiciones válidas (12):

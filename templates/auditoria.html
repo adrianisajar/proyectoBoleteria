@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}Auditoría — {{ super() }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3 mb-4">
+    <div>
+        <p class="text-uppercase text-secondary fw-bold mb-1 small">Registro de actividades</p>
+        <h1 class="h3 mb-0">Auditoría</h1>
+    </div>
+</div>
+
+<div class="office-card bg-body p-3 p-md-4 mb-4">
+    <form method="get" action="{{ url_for('auditoria_list') }}" class="row g-3">
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary" for="fecha_desde">Desde</label>
+            <input type="date" class="form-control" id="fecha_desde" name="fecha_desde" value="{{ filtros.fecha_desde }}">
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary" for="fecha_hasta">Hasta</label>
+            <input type="date" class="form-control" id="fecha_hasta" name="fecha_hasta" value="{{ filtros.fecha_hasta }}">
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary" for="usuario">Usuario</label>
+            <input type="text" class="form-control" id="usuario" name="usuario" list="usuarios-list" value="{{ filtros.usuario }}" placeholder="admin">
+            <datalist id="usuarios-list">
+                {% for u in usuarios %}<option value="{{ u }}"></option>{% endfor %}
+            </datalist>
+        </div>
+        <div class="col-6 col-lg-3">
+            <label class="form-label small text-secondary" for="accion">Acción</label>
+            <select class="form-select" id="accion" name="accion">
+                <option value="">Todas</option>
+                {% for a in acciones %}
+                <option value="{{ a }}" {% if filtros.accion == a %}selected{% endif %}>{{ a }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-6 col-lg-3">
+            <label class="form-label small text-secondary" for="texto">Buscar</label>
+            <input type="text" class="form-control" id="texto" name="texto" value="{{ filtros.texto }}" placeholder="N° factura, ruta, usuario…">
+        </div>
+        <div class="col-6 col-lg-2">
+            <label class="form-label small text-secondary" for="limite">Por página</label>
+            <select class="form-select" id="limite" name="limite">
+                <option value="50" {% if limite == 50 %}selected{% endif %}>50</option>
+                <option value="100" {% if limite == 100 %}selected{% endif %}>100</option>
+                <option value="200" {% if limite == 200 %}selected{% endif %}>200</option>
+            </select>
+        </div>
+        <div class="col-6 col-lg-4 d-flex gap-2 align-items-end">
+            <button type="submit" class="btn btn-primary flex-fill d-inline-flex align-items-center justify-content-center gap-2">
+                <i class="bi bi-search"></i>
+                Consultar
+            </button>
+            <a class="btn btn-outline-secondary flex-fill d-inline-flex align-items-center justify-content-center gap-2" href="{{ limpiar_url }}">
+                <i class="bi bi-eraser"></i>
+                Limpiar
+            </a>
+        </div>
+    </form>
+</div>
+
+<div class="office-card bg-body overflow-hidden mb-4">
+    <div class="p-3 p-md-4 border-bottom d-flex flex-column flex-md-row justify-content-between gap-2">
+        <div>
+            <h2 class="h5 mb-0">Eventos</h2>
+            <div class="text-secondary small ticket-number">{{ total }} coincidencia(s){% if has_filters %} (filtrado){% endif %}</div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <a class="btn btn-outline-secondary btn-sm {% if not prev_url %}disabled{% endif %}" href="{{ prev_url or '#' }}" aria-label="Página anterior">
+                <i class="bi bi-chevron-left"></i>
+            </a>
+            <span class="badge text-bg-light border ticket-number">Página {{ page }} / {{ total_pages }}</span>
+            <a class="btn btn-outline-secondary btn-sm {% if not next_url %}disabled{% endif %}" href="{{ next_url or '#' }}" aria-label="Página siguiente">
+                <i class="bi bi-chevron-right"></i>
+            </a>
+        </div>
+    </div>
+
+    {% if error %}
+    <div class="alert alert-danger mb-0 rounded-0">{{ error }}</div>
+    {% else %}
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Fecha</th>
+                    <th>Usuario</th>
+                    <th>Acción</th>
+                    <th>Documento</th>
+                    <th>Detalle</th>
+                    <th>Ruta</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for e in eventos %}
+                <tr>
+                    <td class="text-nowrap small">{{ e.fecha.strftime("%d/%m/%Y %H:%M:%S") if e.fecha else "—" }}</td>
+                    <td class="text-nowrap">
+                        {{ e.usuario or "—" }}
+                        {% if e.rol %}<br><span class="badge text-bg-{{ 'primary' if e.rol == 'admin' else 'secondary' }} small">{{ e.rol }}</span>{% endif %}
+                    </td>
+                    <td class="text-nowrap"><span class="badge text-bg-light border ticket-number">{{ e.accion }}</span></td>
+                    <td class="text-nowrap small">
+                        {% if e.doc_id is not none %}
+                            {% if e.doc_id is iterable and e.doc_id is not string %}
+                                {{ e.doc_id|length }} boleta(s)
+                            {% else %}
+                                {{ e.doc_id }}
+                            {% endif %}
+                        {% else %}—{% endif %}
+                    </td>
+                    <td class="small" style="max-width: 420px;">
+                        {% if e.detalle %}
+                        <details>
+                            <summary class="text-secondary">{{ e.detalle|length }} campo(s)</summary>
+                            <pre class="small mb-0 mt-2 text-wrap" style="white-space: pre-wrap;">{{ e.detalle | tojson(indent=2) }}</pre>
+                        </details>
+                        {% else %}<span class="text-secondary">—</span>{% endif %}
+                    </td>
+                    <td class="small text-secondary text-nowrap">{{ e.ruta or "—" }}{% if e.ip %}<br>{{ e.ip }}{% endif %}</td>
+                </tr>
+                {% else %}
+                <tr><td colspan="6" class="text-center text-secondary py-4">No hay eventos registrados</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

@@ -11,6 +11,8 @@ from flask import Flask, Response, current_app, flash, redirect, render_template
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from database import login_intentos, usuarios
+from motores.auditoria import diff_dict
+from motores.auditoria import registrar as auditar
 from motores.auth import current_user, home_endpoint, role_required
 from motores.config_service import require_collections
 from motores.constants import (
@@ -350,6 +352,8 @@ def register_routes(app: Flask) -> None:
             if len(password) < 6:
                 raise ValueError("La contrase\u00f1a debe tener al menos 6 caracteres.")
             crear_usuario(nombre, usuario, password, rol)
+            # Nunca se registra la contraseña (ni su hash) en la auditoría.
+            auditar("usuario.crear", coleccion="usuarios", doc_id=usuario, detalle={"nombre": nombre, "rol": rol})
 
         return _try_view(action)
 
@@ -371,6 +375,8 @@ def register_routes(app: Flask) -> None:
             usuarios.update_one({"_id": doc["_id"]}, {"$set": {"nombre": nombre, "rol": rol}})
             # Que el nuevo rol aplique en ≤10s sin reiniciar sesión.
             invalidate_activo_cache(usuario_id)
+            cambios = diff_dict({"nombre": doc.get("nombre"), "rol": doc.get("rol")}, {"nombre": nombre, "rol": rol})
+            auditar("usuario.editar", coleccion="usuarios", doc_id=str(doc["_id"]), detalle={"cambios": cambios})
 
         return _try_view(action)
 
@@ -387,6 +393,8 @@ def register_routes(app: Flask) -> None:
                 raise ValueError("La contrase\u00f1a debe tener al menos 6 caracteres.")
             doc = _get_usuario(usuario_id)
             usuarios.update_one({"_id": doc["_id"]}, {"$set": {"password_hash": generate_password_hash(_sanitizar_password(password))}})
+            # Solo se registra el EVENTO: nunca la contraseña ni su hash.
+            auditar("usuario.contrasena", coleccion="usuarios", doc_id=str(doc["_id"]), detalle={"usuario": doc.get("usuario")})
 
         return _try_view(action)
 
@@ -408,6 +416,12 @@ def register_routes(app: Flask) -> None:
                     raise ValueError("No puedes desactivar el último usuario admin.")
             usuarios.update_one({"_id": doc["_id"]}, {"$set": {"activo": activo}})
             invalidate_activo_cache(usuario_id)
+            auditar(
+                "usuario.estado",
+                coleccion="usuarios",
+                doc_id=str(doc["_id"]),
+                detalle={"usuario": doc.get("usuario"), "antes": bool(doc.get("activo", True)), "después": activo},
+            )
 
         return _try_view(action)
 
@@ -428,6 +442,12 @@ def register_routes(app: Flask) -> None:
                     raise ValueError("No puedes eliminar el último usuario admin.")
             usuarios.delete_one({"_id": doc["_id"]})
             invalidate_activo_cache(usuario_id)
+            auditar(
+                "usuario.eliminar",
+                coleccion="usuarios",
+                doc_id=str(doc["_id"]),
+                detalle={"usuario": doc.get("usuario"), "nombre": doc.get("nombre"), "rol": doc.get("rol")},
+            )
 
         return _try_view(action, mensaje="Usuario eliminado correctamente.")
 

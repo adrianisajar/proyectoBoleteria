@@ -6,6 +6,7 @@ from flask import Flask, Response, current_app
 from pymongo import UpdateOne
 from pymongo.errors import BulkWriteError, DuplicateKeyError
 
+from motores.auditoria import registrar as auditar
 from motores.constants import (
     COMISION_DEFAULT_TIERS,
     METODO_EFECTIVO,
@@ -426,6 +427,20 @@ def register_routes(app: Flask) -> None:
                 )
 
                 flash(f"Factura de vendedor N\u00b0 {factura_id:05d} generada.", "success")
+                auditar(
+                    "factura.crear",
+                    coleccion="facturas",
+                    doc_id=factura_id,
+                    detalle={
+                        "tipo": "vendedor",
+                        "valor_total": valor_total,
+                        "boletas": sorted(boleta_ids),
+                        "vendedor_id": vendedor_id,
+                        "total_comision": total_comision,
+                        "total_vendidas": total_vendidas,
+                        "lineas": len(detalle),
+                    },
+                )
                 return redirect(url_for("ver_factura", factura_id=factura_id))
 
             except Exception as exc:

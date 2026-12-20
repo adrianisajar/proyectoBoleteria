@@ -4,6 +4,7 @@ from datetime import datetime
 from flask import Flask, Response, current_app
 from pymongo.errors import DuplicateKeyError
 
+from motores.auditoria import registrar as auditar
 from motores.constants import METODO_EFECTIVO, VENDEDOR_LOCAL
 from motores.facturacion_common import validar_filas_transferencia, verificar_boletas_existen
 from motores.fechas import now_local
@@ -126,7 +127,7 @@ def register_routes(app: Flask) -> None:
                     continue
                 try:
                     num = int(raw)
-                except (ValueError, TypeError):
+                except ValueError, TypeError:
                     errors.append(f"'{raw}' no es un n\u00famero de boleta v\u00e1lido.")
                     continue
                 if not es_boleta_completa(raw):
@@ -303,6 +304,19 @@ def register_routes(app: Flask) -> None:
                 )
 
                 flash(f"Factura de cliente generada con {len(boleta_ids)} boleta(s).", "success")
+                auditar(
+                    "factura.crear",
+                    coleccion="facturas",
+                    doc_id=factura_id,
+                    detalle={
+                        "tipo": "cliente",
+                        "valor_total": valor_total,
+                        "boletas": sorted(boleta_ids),
+                        "cliente": nombre,
+                        "vendedor_id": vendedor_factura,
+                        "detalle_lineas": len(detalle),
+                    },
+                )
                 return redirect(url_for("ver_factura", factura_id=factura_id))
 
             except Exception as exc:

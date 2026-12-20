@@ -21,8 +21,8 @@ from motores.constants import (
     ROLES,
     VENDEDOR_LOCAL,
 )
-from motores.excel_export import make_xlsx_response
 from motores.shared import (
+    auditar,
     boletas,
     configuracion,
     facturas,
@@ -32,7 +32,6 @@ from motores.shared import (
     invalidate_config_cache,
     invalidate_dashboard_cache,
     invalidate_rifa_cache,
-    modelo_rifa_report_rows,
     redirect,
     render_template,
     request,
@@ -363,19 +362,6 @@ def register_routes(app: Flask) -> None:
 
         return render_template("buscar.html", q=q, results=results, sort_by=sort_by, sort_dir=sort_dir)
 
-    @app.route("/reportes/modelo-rifa.xlsx")
-    @role_required("admin")
-    def exportar_modelo_rifa() -> Response:
-        """Download the modelo-rifa Excel report (global rifa data, admin only)."""
-        try:
-            headers, rows = modelo_rifa_report_rows()
-        except Exception as exc:
-            flash(safe_error_message(exc), "danger")
-            return redirect(url_for(home_endpoint()))
-
-        filename = f"modelo_rifa_{date.today().isoformat()}"
-        return make_xlsx_response(filename, headers, rows)
-
     @app.route("/backup", methods=["GET", "POST"])
     @role_required("admin")
     def backup() -> str | Response:
@@ -417,6 +403,12 @@ def register_routes(app: Flask) -> None:
                         os.unlink(tmp_path)
                     raise
                 size = os.path.getsize(tmp_path)
+                auditar(
+                    "backup.exportar",
+                    coleccion="backup",
+                    doc_id=os.path.basename(tmp_path),
+                    detalle={"bytes": size, "colecciones": [n for n, c in COLECCIONES if c is not None]},
+                )
                 return Response(
                     _stream_zip_file(tmp_path),
                     mimetype="application/zip",
@@ -533,6 +525,12 @@ def register_routes(app: Flask) -> None:
                     invalidate_rifa_cache()
                     invalidate_dashboard_cache()
                     total = sum(restaurados.values())
+                    auditar(
+                        "backup.importar",
+                        coleccion="backup",
+                        doc_id=archivo.filename,
+                        detalle={"documentos": total, "por_coleccion": restaurados},
+                    )
                     flash(f"Respaldo restaurado: {total} documentos en {len(restaurados)} colecciones.", "success")
                 return redirect(url_for("backup"))
 

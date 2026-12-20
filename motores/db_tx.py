@@ -8,11 +8,9 @@ comportamiento histórico.
 
 import time
 from collections.abc import Callable
-from typing import Any, TypeVar
+from typing import Any
 
 from database import client
-
-T = TypeVar("T")
 
 _TRANSACCIONES_CACHE: dict[str, Any] = {}
 # Re-probar tras un fallo: el primer hello puede fallar por un blip de red
@@ -46,7 +44,7 @@ def soporta_transacciones() -> bool:
     return ok
 
 
-def con_transaccion(func: Callable[[Any], T]) -> T:
+def con_transaccion[T](func: Callable[[Any], T]) -> T:
     """Run ``func(session)`` in a MongoDB transaction when the server supports it.
 
     ``func`` receives the session (or ``None`` on standalone) and may raise to
